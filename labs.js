@@ -457,5 +457,12 @@ const studioLabs = [
     "url": "exp/UAL_080.html",
     "pdf": "reports/080.pdf",
     "core": "0.23"
+  },
+  {
+    "id": "081",
+    "title": "Адаптивная память",
+    "url": "exp/UAL_081.html",
+    "pdf": "reports/081.pdf",
+    "core": "0.24"
   }
 ];
