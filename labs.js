@@ -464,5 +464,12 @@ const studioLabs = [
     "url": "exp/UAL_081.html",
     "pdf": "reports/081.pdf",
     "core": "0.24"
+  },
+  {
+    "id": "082",
+    "title": "Как распознать ритм отказов?",
+    "url": "exp/UAL_082.html",
+    "pdf": "reports/082.pdf",
+    "core": "0.25"
   }
 ];
