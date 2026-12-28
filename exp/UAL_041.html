@@ -1,0 +1,41 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>UAL 041 · Распределённое знание</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;max-width:1000px;padding:22px;background:#f5f7f3;color:#193449;font:16px/1.5 system-ui,sans-serif}header{font-weight:700;color:#116653;border-bottom:2px solid;padding:6px 0 14px;font-size:13px;letter-spacing:.1em}h1{font-size:clamp(26px,4.8vw,40px);line-height:1.13;letter-spacing:-.035em}h2{font-size:19px;margin:0 0 9px}p{max-width:78ch}.row{display:flex;flex-wrap:wrap;gap:9px;margin:15px 0}button{font:inherit;cursor:pointer;border:1px solid #91aaa6;border-radius:7px;padding:8px;background:white;color:inherit}button:hover,label:hover{background:#e5f3ed}button:focus-visible,input:focus-visible{outline:3px solid #ce8d2a}#cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(218px,1fr));gap:12px}article,details{border-radius:13px;padding:16px;background:white;border:1px solid #d5e1dd}label{display:block;padding:5px 0}input{accent-color:#116653;width:17px;height:17px;vertical-align:middle;margin-right:10px}output{display:block;background:#e5f3ed;color:#0f604c;padding:9px;border-radius:8px;margin-top:10px;font-size:14px}code{font-size:17px;letter-spacing:.07em}#result{padding:16px 18px;background:#193449;color:white;border-radius:11px;font-size:19px;margin:16px 0}summary{cursor:pointer;font-weight:600}small{color:#4f686e}#maps{max-height:240px;overflow:auto;line-height:1.9}footer{margin-top:18px;border-top:1px solid #adc6bd;padding-top:12px;font-size:14px}
+</style>
+<header>UAL / 041 &nbsp; · &nbsp; ЛАБОРАТОРИЯ</header>
+<h1>Равнозначны ли A и E?</h1>
+<p>Три агента исследуют станции по одному свойству. Каждый видит только свою тройку. Отметьте все локальные карты, которые он допускает. Запись AB | C означает, что A и B равнозначны, а C отличается от них.</p>
+<div class="row"><button id="yes">Две карты, один ответ</button><button id="no">Различны</button><button id="open">Неизвестно</button><button id="bad">Конфликт</button></div>
+<div id="cards"></div>
+<div class="row"><label><input type="checkbox" id="delay">Задержать сообщение от второго агента</label></div>
+<div id="result" role="status"></div>
+<p id="why"></p>
+<details id="audit"><summary>Независимая проверка по полным картам</summary>
+<p>Для этого контроля отдельный алгоритм получает данные всех трёх агентов. В основном расчёте этот перебор не используется.</p><div id="maps"></div></details>
+<footer>Каждый бит сводки соответствует одной из пяти карт в порядке строк для указанной тройки. Единица оставляет карту возможной. При нуле во всех пяти позициях нет совместимого продолжения. Для каждого агента оставьте хотя бы один вариант.</footer>
+<script>
+const el=id=>document.getElementById(id)
+function parts(n,p=[0]){if(p.length===n)return [p];let out=[];for(let j=0;j<=Math.max(...p)+1;j++)out.push(...parts(n,[...p,j]));return out}
+const tri=parts(3),tables=parts(4),letters=['ABC','BCD','CDE']
+function bit(v){let s=[...new Set(v)],idx=tri.findIndex(p=>p.every((x,i)=>x===s.indexOf(v[i])));return 1<<idx}
+function project(x,y){let mask=0;for(const [a,b,c,d] of tables)if((x&bit([a,b,c]))&&(y&bit([b,c,d])))mask|=bit([a,c,d]);return mask}
+function outcome(m){return !m?'conflict':(m&5)?(m&26)?'open':'same':'different'}
+function verify(d){return parts(5).filter(p=>d.every((m,i)=>m&bit(p.slice(i,i+3))))}
+function name(p,s){let g=[];p.forEach((v,i)=>g[v]=(g[v]||'')+s[i]);return g.join(' | ')}
+function binary(m){return tri.map((_,i)=>(m>>i)&1).join('')}
+let data=[3,3,5]
+function check(){if(el('audit').open){let w=verify(data);el('maps').innerHTML='Совместимых карт: '+w.length+'<br>'+w.map(p=>name(p,'ABCDE')).join('<br>')}}
+function render(){
+ const first=data[0],second=project(first,data[1]),last=project(second,data[2]),delay=el('delay').checked;
+ const label=delay?'pending':outcome(last)
+ const info={pending:['Ожидаем сообщение','У третьего агента нет сводки для текущего запроса.'],same:['A и E равнозначны','Во всех оставшихся вариантах A и E входят в один класс.'],different:['A и E различны','Во всех оставшихся вариантах A и E принадлежат разным классам.'],open:['Ответ неизвестен','Оба ответа совместимы с полученными сведениями.'],conflict:['Противоречие','Ни одна общая карта не согласуется со всеми локальными версиями.']}
+ el('result').textContent=info[label][0];el('why').textContent=info[label][1]
+ ;[first,second,last].forEach((m,i)=>{let s=['ABC','ACD','ADE'][i];el('out'+i).innerHTML=delay&&i===2?'Нет сообщения':s+' · <code>'+binary(m)+'</code><br>'+tri.filter((_,k)=>m&(1<<k)).map(p=>name(p,s)).join('<br>')})
+ el('maps').textContent='';check()
+}
+function load(d){data=d;el('delay').checked=false
+ el('cards').innerHTML=letters.map((s,j)=>'<article><h2>Агент '+(j+1)+' · '+s+'</h2>'+tri.map((p,k)=>'<label><input type="checkbox" '+(d[j]&(1<<k)?'checked':'')+'>'+name(p,s)+'</label>').join('')+'<output id="out'+j+'"></output></article>').join('')
+ document.querySelectorAll('article input').forEach((v,k)=>v.onchange=()=>{let j=Math.floor(k/5),m=data[j]^(1<<(k%5));if(!m){v.checked=true;return}data[j]=m;render()});render()
+}
+el('yes').onclick=()=>load([3,3,5]);el('no').onclick=()=>load([3,3,26]);el('bad').onclick=()=>load([1,16,5]);el('open').onclick=()=>load([3,31,5]);el('delay').onchange=render;el('audit').ontoggle=check;load(data)
+</script></html>

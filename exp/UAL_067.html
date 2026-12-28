@@ -1,0 +1,13 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>История значений</title><link rel="stylesheet" href="theme.css">
+<style>
+.row,#chain{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#chain{margin:24px 0}#chain button{display:grid;min-width:75px;gap:8px}
+section{margin:16px 0}#bytes{display:block;max-height:160px;overflow:auto;font:14px/1.7 monospace}summary{cursor:pointer;padding:14px 0}#meta{color:#67e4c5}
+</style>
+<h1>Два одинаковых показания</h1><p>Датчик дважды сообщил 28. Выберите момент истории H, чтобы увидеть сохранённые к этому моменту показания и размер кадра.</p>
+<section><h2>Новое наблюдение</h2><div class="row"><button data-v="27">+ 27</button><button data-v="28">+ 28</button><button data-v="29">+ 29</button><button id="reset">Сначала</button></div>
+<div id="chain"></div><small>Добавляйте до шести показаний. Новое значение всегда записывается в конец.</small></section>
+<section><h2 id="heading"></h2><code id="formula"></code><p id="read"></p><div id="meta"></div><details><summary>Канонический кадр · HEX</summary><code id="bytes"></code></details></section>
+<section><h2>Что отличает повтор от первого события?</h2><p>Пара P связывает предыдущую голову истории и значение. Даже для двух одинаковых показаний предыдущие головы различны. Независимые датчики с одинаковой историей можно различить, добавив идентификатор источника.</p><code>P(a,b) = U(U(a,a), U(a,b))</code></section>
+<button id="check">Проверить все последовательности</button><p id="status" role="status"></p>
+<script src="../kernel.js"></script><script src="history.js"></script></html>

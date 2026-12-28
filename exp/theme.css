@@ -1,0 +1,30 @@
+:root{color-scheme:dark;--green:#67e4c5;--line:#293544}
+body{padding:0 2px 12px;max-width:none;color:#e7effa;background:#0c1016;font:16px/1.5 system-ui;display:flow-root}
+header{display:none}h1{font:600 clamp(21px,3vw,29px)/1.25 system-ui;letter-spacing:-.4px;margin:5px 0 10px}h2{font:600 18px system-ui}
+p,small,footer,#stats small{color:#aab8ce;letter-spacing:normal}small{font-size:14px}footer,td,th{border-color:var(--line)}
+section{background:#121923;border:1px solid var(--line);border-radius:14px;padding:clamp(12px,2.4vw,22px);min-width:0}
+button,select,input[type=text],#run{background:#1b2634;color:#eef5ff;border:1px solid #39485a;border-radius:9px;min-height:42px;padding:9px 13px;font:500 15px system-ui}
+button:hover,button:focus{border-color:var(--green)}
+#grid button[aria-pressed=true]{box-shadow:inset 0 0 0 2px white;color:white}
+button[aria-pressed=true],#go,#play{background:var(--green);color:#08221c;border-color:transparent}
+#grid .s0,.s0{background:#273345!important;color:#bdcce0!important}
+#grid .s1,.s1,tr.active{background:#16403a!important;color:#8bf3d1!important}
+#grid .s2,.s2{background:#492d31!important;color:#ffa99d!important}
+#grid .s3,.s3{background:#382e52!important;color:#dfbaff!important}
+article,#stats article{background:#192332;color:#c6d3e9;border-color:#405268}article.on{background:#13352f;color:#8df5d4;border-color:var(--green)}
+.bar{background:#313c50}.bar div{background:var(--green)}
+output,#status,#res,#num,#treeCost{color:var(--green)}
+code,pre{color:#adc9ff}#error{color:#ffa698}
+#stage{background:radial-gradient(#243342 1px,transparent 1px) 0 0/18px 18px,#101721}
+#tape b{background:#1c2b3c;border:1px solid #384962;color:#d6e4fc}
+#tape b.here{background:var(--green);color:#122622}
+#tape b.here:before{color:var(--green)}
+input[type=range]{accent-color:var(--green)}
+#mirrorPanel{margin:16px 0}
+.twins{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0;text-align:center}
+.twins>div,#grammar span{background:#182333;padding:10px;border-radius:10px}
+.twins svg{display:block;width:100%;max-height:245px}
+#grammar{text-align:center;margin:20px auto}#grammar span{display:inline-block;border:1px solid currentColor}
+.yes{color:var(--green)}.no{color:#ffac9c}
+#grammar .twins{color:#accaff}
+@media(max-width:525px){.twins{grid-template-columns:1fr}.row{gap:6px}#stage button,#stage select{padding:6px 9px}button{font-size:14px}table{font-size:14px}#grid button{min-width:0;padding:4px}}

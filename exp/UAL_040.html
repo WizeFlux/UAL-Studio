@@ -1,0 +1,47 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>UAL 040 · Собрать общий контекст</title>
+<style>
+*{box-sizing:border-box}body{max-width:970px;margin:auto;padding:21px;background:#f6f7f3;color:#19354a;font:16px/1.48 system-ui,sans-serif}
+header{color:#106757;border-bottom:2px solid;padding:7px 0 15px;letter-spacing:.08em;font-weight:700;font-size:13px}
+h1{font-size:clamp(28px,5vw,41px);line-height:1.12;letter-spacing:-.04em;margin:28px 0 14px}h2{font-size:19px;margin:0 0 12px}p{max-width:76ch}button,select{cursor:pointer;background:white;font:inherit;border:1px solid #aebfc2;border-radius:8px;color:inherit;padding:9px}button:hover,select:hover{border-color:#126856}button:focus-visible,select:focus-visible{outline:3px solid #cf7810}.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:15px 0}.primary{background:#126856;color:white}.cols{display:grid;grid-template-columns:1fr 1.15fr;gap:15px}section{border:1px solid #dae2df;border-radius:13px;background:white;padding:18px}.row{display:flex;justify-content:space-between;align-items:center;margin:5px 0}.row select{width:73%;font-size:15px}#summary{background:#173449;color:white;padding:14px 18px;font-size:19px;border-radius:10px;margin-bottom:14px}#summary.bad{background:#953c25}svg{display:block;width:100%;max-height:270px}small,footer{font-size:14px;color:#516976}#solutions{max-height:220px;overflow:auto;line-height:2;font-family:monospace;font-size:16px}#next{padding:12px;background:#e8f4ef;border-radius:8px;margin:10px 0}footer{margin-top:20px;border-top:1px solid #becdcc;padding-top:12px}@media(max-width:680px){.cols{grid-template-columns:1fr}body{padding:13px}section{padding:13px}}
+</style>
+<header>UAL / 040 &nbsp; · &nbsp; АЛГЕБРА КОНТЕКСТОВ</header>
+<h1>Совместимы ли локальные карты?</h1>
+<p>Представьте, что агенты сравнивают станции по одному и тому же свойству. Для каждой пары укажите, равнозначны станции или различны. Программа переберёт все разбиения и найдёт те, которые сохраняют каждое сообщение.</p>
+<div class="bar"><label>Станций <select id="n"><option>3</option><option>4</option><option>5</option></select></label><button id="gap" class="primary">Две версии</button><button id="conf">Противоречие</button><button id="demo">Пять станций</button><button id="reset">Очистить</button></div>
+<div id="summary" aria-live="polite"></div>
+<div class="cols"><section><h2>Локальные сообщения</h2><div id="rows"></div></section>
+<section><h2>Граф и допустимые карты</h2><svg id="map" role="img" aria-label="Граф отношений" viewBox="0 0 340 248"></svg>
+<small>Зелёная линия — равнозначны. Рыжая пунктирная — различны. Неизвестная связь не показана.</small>
+<div id="next"></div><div id="solutions"></div></section></div>
+<footer>В записи AC | B станции A и C находятся в одном классе, B — в другом. Для выбора вопроса минимизируется размер большей ветви. Вероятности гипотез не заданы. Расчёт выполняется локально.</footer>
+<script>
+const letters='ABCDE',el=id=>document.getElementById(id);
+function partitions(n,p=[0]){if(p.length===n)return [p];let list=[];for(let i=0;i<=Math.max(...p)+1;i++)list.push(...partitions(n,[...p,i]));return list}
+function pairs(n){let out=[];for(let i=0;i<n;i++)for(let j=i+1;j<n;j++)out.push([i,j]);return out}
+function solve(all,edges,d){return all.filter(p=>edges.every(([i,j],k)=>!d[k]||((p[i]===p[j])===(d[k]===1))))}
+function explain(all,edges,d){
+ const ok=solve(all,edges,d),name=k=>edges[k].map(i=>letters[i]).join(' и ');
+ if(!ok.length){let r=d.slice();for(let i=0;i<r.length;i++){let x=r[i];r[i]=0;if(solve(all,edges,r).length)r[i]=x}
+ return 'Для проверки достаточно этих конфликтующих сообщений: '+r.map((v,k)=>v?edges[k].map(i=>letters[i]).join(v===1?' = ':' ≠ '):'').filter(Boolean).join(', ')+'.'}
+ if(ok.length===1)return 'Все пары определены в рамках принятых предположений.';
+ let best=Infinity,msg='';
+ edges.forEach(([i,j],k)=>{let a=ok.filter(p=>p[i]===p[j]).length,b=ok.length-a;if(a&&b&&Math.max(a,b)<best){best=Math.max(a,b);msg='Следующий вопрос: равнозначны ли '+name(k)+'? При ответе «да» останется '+a+', при «нет» — '+b+'.'}});
+ return msg
+}
+let n,E,d,all;
+function render(){
+ let ok=solve(all,E,d);el('summary').className=ok.length?'':'bad';el('summary').textContent='Допустимых карт: '+ok.length+' из '+all.length;
+ let pos=Array.from({length:n},(_,i)=>[170+124*Math.sin(2*Math.PI*i/n),124-98*Math.cos(2*Math.PI*i/n)]);
+ el('map').innerHTML=E.map(([i,j],k)=>d[k]?'<line x1="'+pos[i][0]+'" y1="'+pos[i][1]+'" x2="'+pos[j][0]+'" y2="'+pos[j][1]+'" stroke-width="3" '+(d[k]===1?'stroke="#0d795f"':'stroke="#bb532a" stroke-dasharray="7 5"')+'/>':'').join('')+pos.map(([x,y],i)=>'<circle cx="'+x+'" cy="'+y+'" r="20" fill="#163a50"/><text x="'+x+'" y="'+(y+6)+'" text-anchor="middle" fill="white" font-size="17">'+letters[i]+'</text>').join('');
+ el('next').textContent=explain(all,E,d);
+ el('solutions').innerHTML=ok.map(p=>{let groups=[];p.forEach((g,i)=>groups[g]=(groups[g]||'')+letters[i]);return groups.join(' | ')}).join('<br>')
+}
+function setup(size,init={}){
+ n=size;el('n').value=n;all=partitions(n);E=pairs(n);d=E.map(([i,j])=>init[letters[i]+letters[j]]||0);
+ el('rows').innerHTML=E.map(([i,j],k)=>'<label class="row">'+letters[i]+' · '+letters[j]+'<select>'+['Неизвестно','Равнозначны','Различны'].map((t,v)=>'<option '+(d[k]===v?'selected':'')+'>'+t+'</option>').join('')+'</select></label>').join('');
+ document.querySelectorAll('#rows select').forEach((s,k)=>s.onchange=()=>{d[k]=s.selectedIndex;render()});render()
+}
+el('n').onchange=()=>setup(+el('n').value);el('reset').onclick=()=>setup(n);
+el('gap').onclick=()=>setup(3,{AB:2,BC:2});el('conf').onclick=()=>setup(3,{AB:1,BC:1,AC:2});
+el('demo').onclick=()=>setup(5,{AB:1,BC:2,DE:1});el('gap').onclick()
+</script></html>
