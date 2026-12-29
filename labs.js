@@ -471,5 +471,12 @@ const studioLabs = [
     "url": "exp/UAL_082.html",
     "pdf": "reports/082.pdf",
     "core": "0.25"
+  },
+  {
+    "id": "083",
+    "title": "Когда выгодно забывать?",
+    "url": "exp/UAL_083.html",
+    "pdf": "reports/083.pdf",
+    "core": "0.26"
   }
 ];
