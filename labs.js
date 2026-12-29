@@ -492,5 +492,12 @@ const studioLabs = [
     "url": "exp/UAL_085.html",
     "pdf": "reports/085.pdf",
     "core": "0.28"
+  },
+  {
+    "id": "086",
+    "title": "Когда выгодно бездействие?",
+    "url": "exp/UAL_086.html",
+    "pdf": "reports/086.pdf",
+    "core": "0.29"
   }
 ];
