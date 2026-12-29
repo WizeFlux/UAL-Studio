@@ -506,5 +506,12 @@ const studioLabs = [
     "url": "exp/UAL_087.html",
     "pdf": "reports/087.pdf",
     "core": "0.30"
+  },
+  {
+    "id": "088",
+    "title": "Что даёт собственный опыт?",
+    "url": "exp/UAL_088.html",
+    "pdf": "reports/088.pdf",
+    "core": "0.31"
   }
 ];
