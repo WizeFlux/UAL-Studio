@@ -534,5 +534,12 @@ const studioLabs = [
     "url": "exp/UAL_091.html",
     "pdf": "reports/091.pdf",
     "core": "0.34"
+  },
+  {
+    "id": "092",
+    "title": "Сколько стоит незнание?",
+    "url": "exp/UAL_092.html",
+    "pdf": "reports/092.pdf",
+    "core": "0.35"
   }
 ];
