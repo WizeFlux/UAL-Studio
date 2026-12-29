@@ -478,5 +478,12 @@ const studioLabs = [
     "url": "exp/UAL_083.html",
     "pdf": "reports/083.pdf",
     "core": "0.26"
+  },
+  {
+    "id": "084",
+    "title": "Сколько стоит память?",
+    "url": "exp/UAL_084.html",
+    "pdf": "reports/084.pdf",
+    "core": "0.27"
   }
 ];
