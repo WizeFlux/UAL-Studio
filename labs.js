@@ -499,5 +499,12 @@ const studioLabs = [
     "url": "exp/UAL_086.html",
     "pdf": "reports/086.pdf",
     "core": "0.29"
+  },
+  {
+    "id": "087",
+    "title": "Сколько стоит терпение?",
+    "url": "exp/UAL_087.html",
+    "pdf": "reports/087.pdf",
+    "core": "0.30"
   }
 ];
