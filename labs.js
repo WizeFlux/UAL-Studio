@@ -513,5 +513,12 @@ const studioLabs = [
     "url": "exp/UAL_088.html",
     "pdf": "reports/088.pdf",
     "core": "0.31"
+  },
+  {
+    "id": "089",
+    "title": "Когда пересмотреть решение?",
+    "url": "exp/UAL_089.html",
+    "pdf": "reports/089.pdf",
+    "core": "0.32"
   }
 ];
