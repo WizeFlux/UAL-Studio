@@ -485,5 +485,12 @@ const studioLabs = [
     "url": "exp/UAL_084.html",
     "pdf": "reports/084.pdf",
     "core": "0.27"
+  },
+  {
+    "id": "085",
+    "title": "Когда стоит вычислять?",
+    "url": "exp/UAL_085.html",
+    "pdf": "reports/085.pdf",
+    "core": "0.28"
   }
 ];
