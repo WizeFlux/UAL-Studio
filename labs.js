@@ -520,5 +520,12 @@ const studioLabs = [
     "url": "exp/UAL_089.html",
     "pdf": "reports/089.pdf",
     "core": "0.32"
+  },
+  {
+    "id": "090",
+    "title": "Стоит ли доверять сигналу?",
+    "url": "exp/UAL_090.html",
+    "pdf": "reports/090.pdf",
+    "core": "0.33"
   }
 ];

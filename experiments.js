@@ -67,7 +67,7 @@ const showExperiments=(()=>{
      frame?.contentWindow?.pauseTape?.();return
    }
    if(!host.children.length){
-     host.innerHTML=`<div class="row"><h1>Опыты</h1><small>001–089 · ${rows.filter(r=>r.url).length} лабораторий</small><span class="tag push"></span></div>
+     host.innerHTML=`<div class="row"><h1>Опыты</h1><small>001–090 · ${rows.filter(r=>r.url).length} лабораторий</small><span class="tag push"></span></div>
      <div class="bench"><div class="finder"><input type="search" aria-label="Поиск опытов" placeholder="Номер или название">
      <div class="row"><label><input id="live" type="checkbox"> Только HTML</label><output></output></div>
      <select aria-label="Выбор опыта"></select><aside></aside></div>
