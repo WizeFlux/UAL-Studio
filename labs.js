@@ -527,5 +527,12 @@ const studioLabs = [
     "url": "exp/UAL_090.html",
     "pdf": "reports/090.pdf",
     "core": "0.33"
+  },
+  {
+    "id": "091",
+    "title": "Когда стоит сомневаться?",
+    "url": "exp/UAL_091.html",
+    "pdf": "reports/091.pdf",
+    "core": "0.34"
   }
 ];
