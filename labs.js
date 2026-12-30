@@ -562,5 +562,12 @@ const studioLabs = [
     "url": "exp/UAL_095.html",
     "pdf": "reports/095.pdf",
     "core": "0.38"
+  },
+  {
+    "id": "096",
+    "title": "Как возникает приоритет?",
+    "url": "exp/UAL_096.html",
+    "pdf": "reports/096.pdf",
+    "core": "0.39"
   }
 ];
