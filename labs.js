@@ -541,5 +541,12 @@ const studioLabs = [
     "url": "exp/UAL_092.html",
     "pdf": "reports/092.pdf",
     "core": "0.35"
+  },
+  {
+    "id": "093",
+    "title": "Когда выгодно спрашивать?",
+    "url": "exp/UAL_093.html",
+    "pdf": "reports/093.pdf",
+    "core": "0.36"
   }
 ];
