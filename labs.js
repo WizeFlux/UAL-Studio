@@ -569,5 +569,12 @@ const studioLabs = [
     "url": "exp/UAL_096.html",
     "pdf": "reports/096.pdf",
     "core": "0.39"
+  },
+  {
+    "id": "097",
+    "title": "Когда стоит отказаться от проверки?",
+    "url": "exp/UAL_097.html",
+    "pdf": "reports/097.pdf",
+    "core": "0.40"
   }
 ];
