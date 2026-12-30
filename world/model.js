@@ -5,22 +5,27 @@ const keys=['Метель','Батарея','Запас воды','Насос','
 const units=['',' кВт·ч',' л','','',' порц.',' л',' порц.',' порц.',' ед.',' ч','','','',' порц.']
 const fmt=(k,v)=>v==null?'нет данных':k===0?(v?'да':'нет'):[3,4].includes(k)?(v?'исправен':'авария'):[11,12].includes(k)?(v?'есть':'нет'):k===13?['ожидание','вода','еда','ремонт'][v]:v+units[k]
 function frame(p){
- return compile('',[1,p.t,p.from,p.to,p.k,p.v].map(BigInt)).bytes
+ const xs=[p.kind||1,p.t,p.from,p.to,p.k,p.v]
+ if(p.kind===3)xs.push(p.reply)
+ return compile('',xs.map(BigInt)).bytes
 }
 function receive(bytes){
  const b=new DataView(Uint8Array.from(bytes).buffer)
- const [version,t,from,to,k,v]=decode({length:b.byteLength,readUInt16BE:i=>b.getUint16(i),readUInt32BE:i=>b.getUint32(i)}).map(Number)
- if(version!==1||!names[from]||!names[to]||!keys[k]||!Number.isSafeInteger(v))throw Error('W01 packet')
- return {t,from,to,k,v}
+ const xs=decode({length:b.byteLength,readUInt16BE:i=>b.getUint16(i),readUInt32BE:i=>b.getUint32(i)}).map(Number)
+ const [version,t,from,to,k,v,reply]=xs
+ if(![1,2,3].includes(version)||xs.length!==(version===3?7:6)||!names[from]||!names[to]||!keys[k]||!Number.isSafeInteger(v))throw Error('W01 packet')
+ return version===1?{t,from,to,k,v}:{t,from,to,k,v,kind:version,reply}
 }
-function start(){
- return {t:0,water:300,tank:180,food:72,stock:140,battery:75,pump:1,gen:1,storm:0,
+function start(adaptive=false,fixed=null){
+ return {policy:adaptive?initialPolicy(adaptive===true?4:adaptive,fixed):null,t:0,water:300,tank:180,food:72,stock:140,battery:75,pump:1,gen:1,storm:0,
   lostWater:0,lostFood:0,bytes:0,count:0,trips:0,mem:names.map(()=>({})),queue:[],sent:[],incoming:[],events:[],
   jobs:names.map(()=>({left:0,task:0,cargo:0,duration:0})),why:names.map(()=>['Начало наблюдений',[]])}
 }
 function tick(prev,cut=Infinity,forget=null){
  const t=prev.t+1,s={...prev,t,mem:prev.mem.map(x=>({...x})),jobs:prev.jobs.map(x=>({...x})),
   why:[],queue:[],incoming:[],sent:[],events:[]}
+ const adaptive=!!prev.policy,requests=[]
+ if(adaptive){s.policy=copyPolicy(prev.policy);s.notes=names.map(()=>[])}
  const event=(id,text,type='info')=>s.events.push({id,text,type})
  if(forget&&t===forget.t+1){delete s.mem[forget.id][forget.k];event(forget.id,'Удалена запись «'+keys[forget.k]+'»','edit')}
  function put(id,k,v,from=id,at=t,msg=null){
@@ -31,21 +36,28 @@ function tick(prev,cut=Infinity,forget=null){
  for(const p of prev.queue){
   if(p.arrive>t){s.queue.push(p);continue}
   const q=receive(p.bytes)
-  put(q.to,q.k,q.v,q.from,q.t,p.id)
+  if(adaptive&&q.kind===2)requests.push({...q,id:p.id})
+  else{
+   const old=s.mem[q.to][q.k]
+   put(q.to,q.k,q.v,q.from,q.t,p.id)
+   if(adaptive)learnReport(s.policy,q.to,q.k,old,q,q.reply)
+  }
   s.incoming.push(p)
  }
- function send(from,to,k,v){
+ if(adaptive)expire(s)
+ function send(from,to,k,v,kind=1,reply=0){
   if(t>cut)return
   const p={t,from,to,k,v,arrive:t+1+s.storm,id:t*100+s.sent.length+1}
+  if(kind!==1){p.kind=kind;if(reply)p.reply=reply}
   p.bytes=Uint8Array.from(frame(p));p.size=p.bytes.length
   s.bytes+=p.size;s.count++
-  s.sent.push(p);s.queue.push(p)
+  s.sent.push(p);s.queue.push(p);return p
  }
  const h=(t-1)%24,day=Math.floor((t-1)/24)
  s.storm=Number((t>=29&&t<40)||(day%5===3&&h<14))
  put(0,0,s.storm)
  reason(0,s.storm?'Метель замедляет связь и рейсы':'Видимость хорошая',0)
- if(t===1||s.storm!==prev.storm||t%12===0)for(let i=7;i<=11;i++)send(0,i,0,s.storm)
+ if(t===1||s.storm!==prev.storm||(!adaptive&&t%12===0))for(let i=7;i<=11;i++)send(0,i,0,s.storm)
  if(t%144===32){s.pump=0;event(2,'Остановка насоса','fault')}
  if(t%216===83){s.gen=0;event(1,'Отказ генератора','fault')}
  for(let i=7;i<=11;i++){
@@ -74,13 +86,14 @@ function tick(prev,cut=Infinity,forget=null){
   if(harvest){s.battery-=2;s.water-=4;s.stock=Math.min(360,s.stock+harvest)}
   put(i,11,power);put(i,12,wet);put(i,8,harvest)
   reason(i,harvest?'Передать на склад '+harvest+' порц.':'Рост остановлен',11,12)
-  if(t%4===1||!harvest)send(i,5,i===3?8:14,harvest)
+  if(adaptive?prev.mem[i][8]?.v!==harvest:t%4===1||!harvest)send(i,5,i===3?8:14,harvest)
+  if(adaptive)s.notes[i].push(prev.mem[i][8]?.v!==harvest?'Урожай изменился · сообщить складу':'Урожай прежний · без рассылки')
  }
  put(1,1,s.battery);put(1,4,s.gen);put(2,3,s.pump)
  reason(1,s.gen?'Поддерживать энергоснабжение':'Работа от батареи',4,1)
  reason(2,!s.pump?'Ожидать ремонт':pumpPower?'Пополнить резервуар':'Подача приостановлена',3,2)
- if(t%6===1||prev.pump!==s.pump)send(2,10,3,s.pump)
- if(t%6===1||prev.gen!==s.gen)send(1,11,4,s.gen)
+ if((adaptive?t===1:t%6===1)||prev.pump!==s.pump)send(2,10,3,s.pump)
+ if((adaptive?t===1:t%6===1)||prev.gen!==s.gen)send(1,11,4,s.gen)
  for(let i=10;i<=11;i++){
   const j=s.jobs[i],k=i===10?3:4,m=s.mem[i],report=m[k]
   if(j.left)reason(i,'Продолжить выезд',10,13)
@@ -97,7 +110,8 @@ function tick(prev,cut=Infinity,forget=null){
  if(dw||df)event(6,'Не хватило '+dw+' л и '+df+' порц.','short')
  put(6,6,s.tank);put(6,7,s.food)
  reason(6,'Потребность за час · '+drink+' л и '+meal+' порц.',6,7)
- if(t%2===1){
+ if(adaptive)settlement(s,dw,df,send)
+ else if(t%2===1){
   for(const i of [7,9])send(6,i,6,s.tank)
   for(const i of [8,9])send(6,i,7,s.food)
  }
@@ -122,5 +136,9 @@ function tick(prev,cut=Infinity,forget=null){
   put(i,9,j.cargo);put(i,10,j.left);put(i,13,j.task)
  }
  put(2,2,s.water);put(5,5,s.stock);reason(5,'Принять урожай и выдать груз',5)
+ if(adaptive){
+  for(const i of [0,1,2])s.notes[i].push(s.sent.some(q=>q.from===i)?'Новое состояние · отправка':'Нет изменения · без рассылки')
+  finishPolicy(s,send,requests)
+ }
  return s
 }

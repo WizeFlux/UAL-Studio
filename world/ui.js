@@ -1,10 +1,10 @@
 'use strict'
 const $=id=>document.getElementById(id),end=720,worlds={},workers={},when=t=>'День '+(1+Math.floor((t-1)/24))+' · '+String((t-1)%24).padStart(2,'0')+':00'
-let time=34,id=10,tab='mem',mode='online',branch=null,timer=null,net=true
+let fixed=null,threshold=4,time=49,id=6,tab='why',mode='adaptive',branch=null,timer=null,net=true
 const current=()=>worlds[mode]?.[time],show=(s)=>{$('body').innerHTML=s;if(!$('modal').open)$('modal').showModal()}
 function build(run,cut=Infinity,forget=null){
  workers[run]?.terminate()
- const worker=workers[run]=new Worker('worker.js')
+ const worker=workers[run]=new Worker('worker.js?v=2')
  worlds[run]=[null]
  worker.onmessage=e=>{
   if(worker!==workers[run])return
@@ -13,7 +13,7 @@ function build(run,cut=Infinity,forget=null){
   render()
  }
  worker.onerror=()=>{$('status').textContent='Ошибка запуска. Перезагрузите страницу.'}
- worker.postMessage({run,cut,forget})
+ worker.postMessage({run,cut,forget,fixed:run==='branch'?branch.fixed:fixed,adaptive:run==='adaptive'?threshold:run==='branch'?branch.threshold:false})
 }
 function pause(){clearInterval(timer);timer=null;$('go').textContent='▶ Старт'}
 function seek(t){
@@ -33,21 +33,44 @@ function play(){
 }
 const packetById=n=>worlds[mode][Math.floor(n/100)].sent.find(p=>p.id===n)
 const openButton=p=>'<button data-packet="'+p.id+'">Пакет №'+p.id+' · '+p.size+' Б</button>'
+const kind=p=>p.kind===2?'Запрос':p.kind===3?'Ответ':'Отчёт'
 function packet(n){
  pause()
  const p=packetById(n),bytes=Array.from(p.bytes),q=receive(bytes),hex=bytes.map(x=>x.toString(16).padStart(2,'0')).join(' ')
- const text=r=>keys[r.k]+' · '+fmt(r.k,r.v)
- show('<small>W01　/　'+bytes.length+' байт</small><h2>Пакет №'+n+'</h2><p>'+names[p.from]+' → '+names[p.to]+'</p><p>Отправлен '+when(p.t)+'<br>'+(time>=p.arrive?'Доставлен ':'Ожидается ')+when(p.arrive)+'</p><b>Отправитель</b><p>'+text(p)+'</p><b>Получатель</b><p>'+(time>=p.arrive?text(q):'В пути · память не обновлена')+'</p><b>Структура UAL</b><code>[1, '+[q.t,q.from,q.to,q.k,q.v].join(', ')+']</code><small>Версия, час, источник, адресат, код признака, значение. Общий словарь W01.</small><details><summary>Исходные байты · HEX</summary><code>'+hex+'</code></details><p><button data-jump="'+p.t+'" data-id="'+p.from+'">К отправке</button> <button data-jump="'+p.arrive+'" data-id="'+p.to+'" '+(p.arrive>end?'disabled':'')+'>К получению</button></p>')
+ const text=r=>kind(r)+' · '+keys[r.k]+(r.kind===2?'':' · '+fmt(r.k,r.v))
+ const other=p.reply?packetById(p.reply):p.kind===2?worlds[mode].slice(p.t,time+1).flatMap(w=>w.sent).find(x=>x.reply===p.id):null
+ const related=other?'<p>'+(p.reply?'Запрос':'Ответ')+' · '+openButton(other)+'</p>':''
+ show('<small>'+kind(p)+'　/　'+bytes.length+' Б</small><h2>Пакет №'+n+'</h2><p>'+names[p.from]+' → '+names[p.to]+'</p><p>Отправлен '+when(p.t)+'<br>'+(time>=p.arrive?'Доставлен ':'Ожидается ')+when(p.arrive)+'</p><b>Отправитель</b><p>'+text(p)+'</p><b>Получатель</b><p>'+(time>=p.arrive?text(q):'В пути · память не обновлена')+'</p>'+related+'<b>Структура UAL</b><code>['+[q.kind||1,q.t,q.from,q.to,q.k,q.v,...(q.reply?[q.reply]:[])].join(', ')+']</code><small>Тип, час, источник, адресат, признак, значение (для запроса 0), у ответа — номер запроса.</small><details><summary>Исходные байты · HEX</summary><code>'+hex+'</code></details><p><button data-jump="'+p.t+'" data-id="'+p.from+'">К отправке</button> <button data-jump="'+p.arrive+'" data-id="'+p.to+'" '+(p.arrive>end?'disabled':'')+'>К получению</button></p>')
 }
 function truth(s,k){return [s.storm,s.battery,s.water,s.pump,s.gen,s.stock,s.tank,s.food,s.mem[3][8].v,null,null,null,null,null,s.mem[4][8].v][k]}
 function facts(s,only){
  return Object.entries(s.mem[id]).filter(([k])=>!only||only.includes(+k)).sort((a,b)=>b[1].t-a[1].t).map(([key,r])=>{
   const k=Number(key),real=truth(s,k)
   return '<div class="entry"><div class="item"><b>'+keys[k]+'</b><span class="accent">'+fmt(k,r.v)+'</span></div><small>'+(r.msg?names[r.from]:'Своё наблюдение')+' · возраст '+(time-r.t)+' ч</small>'+
-  (r.msg?'<br><small class="'+(real!==r.v?'warn':'')+'">В мире сейчас · '+fmt(k,real)+'</small><br>'+openButton(packetById(r.msg))+(mode==='online'&&time<end?'<button data-forget="'+k+'">Забыть в ветке</button>':''):'')+'</div>'
+  (r.msg?'<br><small class="'+(real!==r.v?'warn':'')+'">В мире сейчас · '+fmt(k,real)+'</small><br>'+openButton(packetById(r.msg))+(['online','adaptive'].includes(mode)&&time<end?'<button data-forget="'+k+'">Забыть в ветке</button>':''):'')+'</div>'
  }).join('')
 }
+function policyView(s){
+ const p=s.policy
+ if(!p)return ''
+ let out=''
+ if(id===6){
+  out='<div class="learn"><small>План рассылки · окно '+(Math.floor((s.t-1)/12)+1)+' из 60</small><b>'+plans[p.arm]+'</b><small>Текущий счёт '+p.bill.toFixed(1)+' · меньше лучше</small>'
+  out+='<table><tr><th>План</th><th>Окон</th><th>Среднее</th></tr>'+plans.map((name,i)=>'<tr class="'+(i===p.arm?'accent':'')+'"><td>'+name+'</td><td>'+p.counts[i]+'</td><td>'+(p.counts[i]?(p.totals[i]/p.counts[i]).toFixed(1):'—')+'</td></tr>').join('')+'</table></div>'
+ }
+ if(tab==='why'){
+  out+='<div class="learn"><small>Обмен в этот час</small>'+s.notes[id].map(x=>'<p>'+x+'</p>').join('')+
+   (!s.notes[id].length?'Нет новых решений об обмене.':'')+'</div>'
+  for(const [key,a] of Object.entries(p.links)){
+   const [i,k]=key.split('.').map(Number)
+   if(i!==id)continue
+   out+='<div class="learn"><b>'+keys[k]+'</b><small>Смен '+a.changes+' за '+a.elapsed+' ч · '+a.n+' сравнений</small><small>Предел возраста '+lifetime(a)+' ч</small></div>'
+  }
+ }
+ return out
+}
 function inspect(s){
+ $('policy').innerHTML=policyView(s)
  const [action,used]=s.why[id]
  let html='<div class="note"><small>Действие · '+when(time)+'</small>'+action+'</div>'
  if(tab==='mem'){
@@ -57,7 +80,7 @@ function inspect(s){
   for(let t=time;t>=1;t--){
    const w=worlds[mode][t]
    for(const p of [...w.incoming.filter(p=>p.to===id),...w.sent.filter(p=>p.from===id)]){
-    messages.push('<button class="msg" data-packet="'+p.id+'"><small>'+when(t)+' · №'+p.id+' · '+p.size+' Б</small>'+(p.from===id?'↗ '+names[p.to]:'↙ '+names[p.from])+' · '+keys[p.k]+' <b>'+fmt(p.k,p.v)+'</b></button>')
+    messages.push('<button class="msg" data-packet="'+p.id+'"><small>'+when(t)+' · №'+p.id+' · '+p.size+' Б</small>'+(p.from===id?'↗ '+names[p.to]:'↙ '+names[p.from])+' · '+kind(p)+' · '+keys[p.k]+' <b>'+(p.kind===2?'':fmt(p.k,p.v))+'</b></button>')
    }
    if(messages.length>=50)break
   }
@@ -87,10 +110,16 @@ function render(){
  $('weather').innerHTML=(s.storm?'❄ Метель':'◉ Ясно')+' · '+s.queue.length+' в пути'
  paint(s,id,net)
  $('kpis').innerHTML=[['Вода у жителей',s.tank+' л'],['Еда у жителей',s.food+' порц.'],['Батарея',s.battery+' кВт·ч'],['Насос',s.pump?'Работает':'Авария']].map(([a,b])=>'<div><small>'+a+'</small><b>'+b+'</b></div>').join('')
- $('cut').disabled=mode!=='online'||time===end
+ $('cut').disabled=!['adaptive','online'].includes(mode)||time===end
+ $('threshold').value=mode==='branch'&&branch.threshold?branch.threshold:threshold
+ $('fixed').value=(mode==='branch'?branch.fixed:fixed)??-1
+ $('fixed').disabled=mode!=='adaptive'
+ $('threshold').disabled=mode!=='adaptive'
+ const p=s.policy
+ $('counts').innerHTML=p?'<small>Порог '+p.threshold+' · запросы '+p.requests+' · ответы '+p.answers+' · забыто '+p.expired+' · пропущено плановых отправок '+p.skipped+' · счёт посёлка '+(p.totals.reduce((a,b)=>a+b,0)+(s.t%12?p.bill:0)).toFixed(1)+'</small>':''
  $('comparison').innerHTML='<table><tr><th>Режим</th><th>Нехватка, л</th><th>Порций</th><th>Рейсы</th><th>Байт</th></tr>'+Object.entries(worlds).map(([k,rows])=>{
   const w=rows[time]
-  return w?'<tr class="'+(mode===k?'accent':'')+'"><td>'+({online:'Связь',offline:'Без связи',branch:'Ветка'})[k]+'</td><td>'+w.lostWater+'</td><td>'+w.lostFood+'</td><td>'+w.trips+'</td><td>'+w.bytes.toLocaleString('ru')+'</td></tr>':''
+  return w?'<tr class="'+(mode===k?'accent':'')+'"><td>'+({online:'W01',adaptive:'W02',offline:'Без связи',branch:'Ветка'})[k]+'</td><td>'+w.lostWater+'</td><td>'+w.lostFood+'</td><td>'+w.trips+'</td><td>'+w.bytes.toLocaleString('ru')+'</td></tr>':''
  }).join('')+'</table>'
  $('branchInfo').textContent=branch?'Моя ветка · после '+when(branch.t)+' · '+(branch.forget?names[branch.forget.id]+' забывает «'+keys[branch.forget.k]+'»':'новые отправки отключены'):'Сравнение на одном часу. Нехватка воды и еды суммируется.'
  document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab))
@@ -101,8 +130,8 @@ function render(){
  }
  $('events').innerHTML=log.join('')||'<p>Событий пока нет.</p>'
 }
-function fork(t,forget){
- pause();branch={t,forget};mode='branch'
+function fork(t,forget,source=mode==='adaptive'?threshold:false,plan=fixed){
+ pause();branch={t,forget,threshold:source,fixed:plan};mode='branch'
  $('scenario').options[2].disabled=false
  build(mode,forget?Infinity:t,forget)
  seek(t+1)
@@ -137,20 +166,25 @@ $('prev').onclick=()=>seek(time-1)
 $('next').onclick=()=>seek(time+1)
 $('go').onclick=play
 $('speed').onchange=()=>{if(timer){pause();play()}}
+$('fixed').onchange=e=>{pause();fixed=+e.target.value===-1?null:+e.target.value;build('adaptive');render()}
+$('threshold').onchange=e=>{pause();threshold=+e.target.value;build('adaptive');render()}
+$('training').onclick=()=>{mode='adaptive';if(fixed!==null){fixed=null;build('adaptive')}id=6;tab='why';seek(49)}
+$('end').onclick=()=>seek(720)
 $('incident').onclick=()=>{id=10;tab='mem';seek(32)}
 $('filter').onchange=render
 $('scenario').onchange=e=>{mode=e.target.value;seek(time)}
 $('cut').onclick=()=>fork(time,null)
 $('net').onclick=()=>{net=!net;$('net').setAttribute('aria-pressed',String(net));render()}
 $('close').onclick=()=>$('modal').close()
-$('guide').onclick=()=>{pause();show('<h2>Перевал · W01</h2><p>Нажмите «К аварии». У механика ещё есть старый отчёт об исправном насосе. Сделайте два шага по часу и откройте новый пакет. Затем переключитесь на «Без связи».</p><p>Выберите агента на карте или в списке. Пунктир показывает пакеты в пути, жёлтый — связь выбранного агента. Сплошные линии обозначают пути и инфраструктуру.</p><p>В режиме со связью можно создать одну альтернативную ветку после выбранного часа. Новая ветка заменяет предыдущую. Пакеты в пути доходят, забытое значение может прийти снова. Снимок сохраняет одну точку воспроизведения в браузере. JSON содержит историю до текущего часа.</p><p>Это модель с заданными правилами. Метель длится по сценарию, связь занимает 1–2 часа. Пополнение транспорта и обратный путь упрощены. У всех агентов общий словарь. Факты мира видны наблюдателю.</p>')}
-function snapshot(){return {version:'W01.1',time,id,tab,mode,branch}}
+$('guide').onclick=()=>{pause();show('<h2>Перевал · W02</h2><p>Выбор плана и порога пересчитывает W02 с начала суток 1. «К обучению» включает автовыбор и показывает первый выбор после четырёх проб по 12 часов. В посёлке сравниваются счета за связь и дефицит. За 100 байт обмена с посёлком начисляется 1 балл, за недостающий литр — 60, за порцию — 180. При низком запасе отправляется экстренное сообщение вне плана. После первых проб с вероятностью 1/8 выбирается случайный план.</p><p>Выберите водовоз и «Решения». Чем старше запись и быстрее менялись показания, тем выше оценка пользы проверки. Запрос отправляется выше порога, если нет незакрытого запроса и агент доступен. Порог меняет весь прогон W02. Отчёты об аварии отправляются независимо от порога. Старая запись исчезает через 6–36 часов, опыт сохраняется.</p><p>«30 суток» показывает итог. Ветка наследует порог на момент создания. В W01 связь идёт по расписанию.</p><p>Нажмите «К аварии». У механика ещё есть старый отчёт об исправном насосе. Сделайте два шага по часу и откройте новый пакет. Затем переключитесь на «Без связи».</p><p>Выберите агента на карте или в списке. Пунктир показывает пакеты в пути, жёлтый — связь выбранного агента. Сплошные линии обозначают пути и инфраструктуру.</p><p>В режиме со связью можно создать одну альтернативную ветку после выбранного часа. Новая ветка заменяет предыдущую. Пакеты в пути доходят, забытое значение может прийти снова. Снимок сохраняет одну точку воспроизведения в браузере. JSON содержит историю до текущего часа.</p><p>Обучается план рассылки, роли и физические правила заданы. Метель длится по сценарию, связь занимает 1–2 часа. Пополнение транспорта и обратный путь упрощены. У всех агентов общий словарь. Факты мира видны наблюдателю.</p>')}
+function snapshot(){return {version:'W02.1',threshold,fixed,time,id,tab,mode,branch}}
 try{$('restore').disabled=!localStorage.getItem('ual.w01')}catch{}
 $('save').onclick=()=>{pause();try{localStorage.setItem('ual.w01',JSON.stringify(snapshot()));$('restore').disabled=false;$('status').textContent='Снимок сохранён'}catch{$('status').textContent='Хранилище недоступно'}}
 $('restore').onclick=()=>{
  const x=JSON.parse(localStorage.getItem('ual.w01'))
- if(x?.version!=='W01.1')return
- if(x.branch)fork(x.branch.t,x.branch.forget)
+ if(!['W01.1','W02.1'].includes(x?.version))return
+ if(x.threshold&&(threshold!==x.threshold||fixed!==(x.fixed??null))){threshold=x.threshold;fixed=x.fixed??null;build('adaptive')}
+ if(x.branch)fork(x.branch.t,x.branch.forget,x.branch.threshold||false,x.branch.fixed??null)
  else{branch=null;workers.branch?.terminate();delete worlds.branch;$('scenario').options[2].disabled=true}
  id=x.id;tab=x.tab;mode=x.mode;seek(x.time)
 }
@@ -161,4 +195,4 @@ $('download').onclick=()=>{
  a.href=URL.createObjectURL(new Blob([JSON.stringify({...snapshot(),names,keys,history:worlds[mode].slice(1,time+1)},(k,v)=>v instanceof Uint8Array?Array.from(v):v)],{type:'application/json'}))
  a.click();setTimeout(()=>URL.revokeObjectURL(a.href),20000)
 }
-build('online');build('offline',0);render()
+build('adaptive');build('online');build('offline',0);render()

@@ -1,21 +1,21 @@
-<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>UAL World · Перевал</title><link rel="stylesheet" href="style.css">
-<header><a href="../">‹ Studio</a><b>UAL <span>World</span></b><small>W01 / 01</small><button id="guide">Как наблюдать</button></header>
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>UAL World · Перевал</title><link rel="stylesheet" href="style.css?v=2">
+<header><a href="../">‹ Studio</a><b>UAL <span>World</span></b><small>W02</small><button id="guide">Как наблюдать</button></header>
 <main>
-<div class="title"><div><small>ГОРНОЕ ПОСЕЛЕНИЕ　/　30 СУТОК</small><h1>Перевал</h1></div><select id="scenario" aria-label="Канал связи"><option value="online">Связь включена</option><option value="offline">Без связи</option><option value="branch" disabled>Моя ветка</option></select><button id="save">Снимок</button><button id="restore" disabled>Открыть</button><button id="download">↓ JSON</button></div>
-<section class="time"><div class="line"><b id="clock">Подготовка…</b><button id="prev" aria-label="Назад на час">−1 ч</button><button id="go">▶ Старт</button><button id="next">+1 ч</button><select id="speed" aria-label="Скорость"><option value="1000">1 ч/с</option><option value="250" selected>4 ч/с</option><option value="50">20 ч/с</option></select><button id="incident">К аварии</button><select id="stop" aria-label="Остановиться при"><option value="">Без остановок</option><option value="fault">Стоп при аварии</option><option value="short">Стоп при нехватке</option></select></div>
+<div class="title"><div><small>ГОРНОЕ ПОСЕЛЕНИЕ　/　30 СУТОК</small><h1>Перевал</h1></div><select id="scenario" aria-label="Канал связи"><option value="online">W01 · По расписанию</option><option value="offline">Без связи</option><option value="branch" disabled>Моя ветка</option><option value="adaptive" selected>W02 · Адаптация</option></select><select id="threshold" aria-label="Порог запроса"><option value="2">Порог 2 · часто</option><option value="4" selected>Порог 4 · средний</option><option value="6">Порог 6 · редко</option></select><select id="fixed" aria-label="План рассылки"><option value="-1">Автовыбор</option><option value="0">По запросу</option><option value="1">Только вода</option><option value="2">Только еда</option><option value="3">Оба запаса</option></select><button id="save">Снимок</button><button id="restore" disabled>Открыть</button><button id="download">↓ JSON</button></div>
+<section class="time"><div class="line"><b id="clock">Подготовка…</b><button id="prev" aria-label="Назад на час">−1 ч</button><button id="go">▶ Старт</button><button id="next">+1 ч</button><select id="speed" aria-label="Скорость"><option value="1000">1 ч/с</option><option value="250" selected>4 ч/с</option><option value="50">20 ч/с</option></select><button id="training">К обучению</button><button id="end">30 суток</button><button id="incident">К аварии</button><select id="stop" aria-label="Остановиться при"><option value="">Без остановок</option><option value="expire">Стоп при забывании</option><option value="plan">Стоп при выборе</option><option value="fault">Стоп при аварии</option><option value="short">Стоп при нехватке</option></select></div>
 <input id="time" type="range" min="1" max="720" value="34" aria-label="Час симуляции"><div class="ends"><span>День 1</span><span id="status" role="status"></span><span>День 30</span></div></section>
 <div class="layout">
 <div class="left"><section class="map"><div class="maphead"><span id="weather"></span><button id="net" aria-pressed="true">Каналы связи</button></div>
 <svg id="map" viewBox="0 0 680 456" aria-label="Схема поселения"></svg>
 <div class="kpis" id="kpis"></div></section>
-<section class="compare"><div class="line"><b>С начала наблюдений</b><button id="cut">Отключить связь отсюда</button></div><div id="comparison"></div><small id="branchInfo"></small></section>
+<section class="compare"><div class="line"><b>С начала наблюдений</b><button id="cut">Отключить связь отсюда</button></div><div id="comparison"></div><div id="counts"></div><small id="branchInfo"></small></section>
 </div>
 <section class="inspector">
 <div class="who"><small id="agentId">АГЕНТ</small><select id="agent" aria-label="Выбор агента"></select></div>
 <div class="tabs"><button data-tab="mem">Память</button><button data-tab="mail">Пакеты</button><button data-tab="why">Решения</button></div>
-<div id="inspect"></div></section></div>
-<section class="history"><div class="line"><b>Журнал поселения</b><select id="filter" aria-label="Тип события"><option value="">Все события</option><option value="fault">Аварии</option><option value="repair">Ремонты</option><option value="short">Нехватка</option><option value="info">Рейсы и выезды</option></select></div><div id="events"></div></section>
-<footer>W01 · Детерминированная модель · 1 шаг = 1 час · локальные данные</footer>
+<div id="policy"></div><div id="inspect"></div></section></div>
+<section class="history"><div class="line"><b>Журнал поселения</b><select id="filter" aria-label="Тип события"><option value="">Все события</option><option value="expire">Забывание</option><option value="plan">Выбор рассылки</option><option value="fault">Аварии</option><option value="repair">Ремонты</option><option value="short">Нехватка</option><option value="info">Рейсы и выезды</option></select></div><div id="events"></div></section>
+<footer>W02 · Детерминированная модель · 1 шаг = 1 час · локальные данные</footer>
 </main>
 <dialog id="modal"><button id="close">Закрыть</button><div id="body"></div></dialog>
-<script src="../kernel.js"></script><script src="../wire68.js"></script><script src="model.js"></script><script src="map.js"></script><script src="ui.js"></script></html>
+<script src="../kernel.js"></script><script src="../wire68.js"></script><script src="adaptive.js?v=2"></script><script src="model.js?v=2"></script><script src="map.js"></script><script src="ui.js?v=2"></script></html>
