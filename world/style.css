@@ -4,3 +4,14 @@ button,select{font:inherit;font-size:14px;background:#1d2b37;border:1px solid #3
 @media(max-width:960px){.layout{grid-template-columns:minmax(0,1.3fr) minmax(295px,1fr)}main{padding:16px 12px}.kpis{grid-template-columns:repeat(2,1fr)}.time,.compare,.history,#inspect,.who{padding:12px}.who select{font-size:16px}.title select{margin-left:0}.title>div{margin-right:auto}.title small{font-size:10px}}
 @media(max-width:760px){.layout{grid-template-columns:1fr}header{gap:9px}header small{display:none}.title>div{width:100%}button,select{padding:8px;font-size:13px}#clock{width:100%}.kpis{grid-template-columns:repeat(4,1fr)}.kpis b{font-size:14px}.kpis small{font-size:10px}.inspector{scroll-margin-top:6px}.compare table{font-size:12px}}
 .learn{padding:12px 16px;background:#162933;border-bottom:1px solid var(--edge);font-size:14px}.learn b,.learn small{display:block}.learn b{color:var(--mint);font-size:16px}.learn p{margin:6px 0}.learn table{width:100%;border-collapse:collapse;margin-top:6px;font-size:13px}.learn td,.learn th{padding:4px 0}.title select+select{margin-left:0}#counts{margin:6px 0}#counts small{color:#99daca}
+
+.audit{padding:14px 16px;margin:14px 0;background:#12252d}
+.audit b{color:var(--mint);margin-right:auto}
+#result{margin-top:8px}
+#result span{display:inline-block;margin-right:18px}
+.trace{display:flex;align-items:center;gap:3px;width:100%;margin:5px 0}
+.trace strong{width:36%;font-size:12px;text-align:left}
+.trace i{flex:1;height:16px;border-radius:3px}
+.a0{background:#76bdf6}.a1{background:#82ead1}.a2{background:#ffc780}
+.trace i,.trace strong{pointer-events:none}
+.tabs button{padding:9px 6px}
