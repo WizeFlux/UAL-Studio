@@ -555,5 +555,12 @@ const studioLabs = [
     "url": "exp/UAL_094.html",
     "pdf": "reports/094.pdf",
     "core": "0.37"
+  },
+  {
+    "id": "095",
+    "title": "Куда направить внимание?",
+    "url": "exp/UAL_095.html",
+    "pdf": "reports/095.pdf",
+    "core": "0.38"
   }
 ];
