@@ -548,5 +548,12 @@ const studioLabs = [
     "url": "exp/UAL_093.html",
     "pdf": "reports/093.pdf",
     "core": "0.36"
+  },
+  {
+    "id": "094",
+    "title": "Как стареет знание?",
+    "url": "exp/UAL_094.html",
+    "pdf": "reports/094.pdf",
+    "core": "0.37"
   }
 ];
