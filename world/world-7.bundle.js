@@ -1,0 +1,507 @@
+(function(){
+'use strict'
+const strangers=names.map((_,i)=>names.map((_,j)=>j).filter(j=>![i,(i+1)%12,(i+11)%12,(i+6)%12].includes(j)))
+function reviews(trust,rumor){
+const r=trust.round,out=[]
+trust.agents.forEach((a,author)=>{
+if(a?.verified)out.push({author,r,subject:a.primary,ok:a.correct,packet:a.target})
+})
+if(rumor&&r>=21&&r<=26)out.push({author:1,r,subject:2,ok:false,packet:null})
+return out
+}
+function routesFor(e,i,round){
+const d=(i-e.author+12)%12
+if(!d||round-e.r>=16)return []
+return [d,d-12].filter(h=>Math.abs(h)<=9&&e.r+Math.abs(h)<=round)
+}
+function evaluateReviews(events,i,round,dedup,authors=null){
+const scores=strangers[i].map(peer=>({peer,yes:0,no:0,count:0,copies:0}))
+const index=[]
+for(const s of scores)index[s.peer]=s
+for(const e of events){
+const s=index[e.subject]
+if(!s)continue
+const n=routesFor(e,i,round).length
+if(!n)continue
+s.count++;s.copies+=n
+s[e.ok?'yes':'no']+=(dedup?1:n)*.9**(round-e.r-1)*(authors?.[e.author].weight??1)
+}
+for(const s of scores)s.rate=(1+s.yes)/(2+s.yes+s.no)
+return scores
+}
+function socialStep(prev,trust,settings){
+const round=trust.round
+const events=(prev?.events||[]).filter(e=>round-e.r<16)
+const rng=dice(Math.imul(settings.seed,29173)+Math.imul(round,2654435761))
+const total={tasks:0,blind:0,chosen:0,covered:0,...prev?.total}
+const agents=strangers.map((pool,i)=>{
+const scores=evaluateReviews(events,i,round,settings.dedup)
+const draw=rng(),blind=pool[Math.floor(draw*pool.length)]
+const max=Math.max(...scores.map(s=>s.rate))
+const best=scores.filter(s=>s.rate===max)
+const chosen=best[Math.floor(draw*best.length)].peer
+const weak=j=>(j%4<2)===(round<=60)
+total.tasks++;total.blind+=+weak(blind);total.chosen+=+weak(chosen)
+total.covered+=scores.filter(s=>s.count).length
+return {scores,chosen,blind,weak:weak(chosen)}
+})
+return {round,total,agents,events:events.concat(reviews(trust,settings.rumor))}
+}
+;
+function assessAuthors(events,i,r,cross,personal=events){
+const received=[],opinions={}
+for(const {author,subject,ok,r:at} of [...events.filter(e=>e.author!==i),...personal.filter(e=>e.author===i)]){
+if(at>=r||r-at>=16)continue
+const own=author===i
+if(!own&&!routesFor({author,r:at},i,r).length)continue
+const row=opinions[subject]??={}
+row[author]=(row[author]||0)+(ok?1:-1)
+if(!own)received.push({author,subject,ok,at})
+}
+const authors=names.map(()=>({agree:0,conflict:0,weight:1}))
+for(const e of received){
+const row=opinions[e.subject],mine=Math.sign(row[i]||0)
+let ref=mine
+if(!ref&&cross){
+const other=Object.keys(row).filter(j=>+j!==i&&+j!==e.author).map(j=>Math.sign(row[j]))
+if(other.filter(x=>x===1).length>=2)ref=1
+if(other.filter(x=>x===-1).length>=2)ref=-1
+}
+e.basis=mine?'own':ref?'others':'none'
+if(!ref)continue
+e.match=e.ok===(ref===1)
+authors[e.author][e.match?'agree':'conflict']++
+}
+for(const a of authors)a.weight=2**(-Math.max(0,a.conflict-a.agree))
+return {authors,received}
+}
+function witnessStep(prev,social,cfg,personal){
+const {round,events}=social
+const rng=dice(Math.imul(cfg.seed,29173)+Math.imul(round,2654435761))
+const total={tasks:0,chosen:0,...prev?.total}
+const agents=strangers.map((pool,i)=>{
+const {authors}=assessAuthors(events,i,round,cfg.cross,personal)
+const scores=evaluateReviews(events,i,round,cfg.dedup,authors)
+const max=Math.max(...scores.map(s=>s.rate))
+const best=scores.filter(s=>s.rate===max)
+const chosen=best[Math.floor(rng()*best.length)].peer
+const weak=(chosen%4<2)===(round<=60)
+total.tasks++;total.chosen+=+weak
+return {authors,scores,chosen,weak}
+})
+return {round,total,agents}
+}
+;
+'use strict'
+const $=id=>document.getElementById(id),end=720,worlds={},workers={},when=t=>'День '+(1+Math.floor((t-1)/24))+' · '+String((t-1)%24).padStart(2,'0')+':00'
+let fixed=null,threshold=4,time=180,id=6,tab='witness',mode='adaptive',branch=null,timer=null,net=true
+const current=()=>worlds[mode]?.[time],show=(s)=>{$('body').innerHTML=s;if(!$('modal').open)$('modal').showModal()}
+function build(run,cut=Infinity,forget=null){
+workers[run]?.terminate()
+const worker=workers[run]=new Worker('worker.js?v=3')
+worlds[run]=[null]
+worker.onmessage=e=>{
+if(worker!==workers[run])return
+worlds[run].push(...e.data.batch)
+if(worlds[run].length>end)worker.terminate()
+render()
+}
+worker.onerror=()=>{$('status').textContent='Ошибка запуска. Перезагрузите страницу.'}
+worker.postMessage({run,cut,forget,fixed:run==='branch'?branch.fixed:fixed,adaptive:run==='adaptive'?threshold:run==='branch'?branch.threshold:false})
+}
+function pause(){clearInterval(timer);timer=null;$('go').textContent='▶ Старт'}
+function seek(t){
+pause();time=Math.min(end,Math.max(1,t));render()
+}
+function play(){
+if(timer){pause();return}
+if(time===end)time=1
+$('go').textContent='Ⅱ Пауза'
+timer=setInterval(()=>{
+if(worlds[mode][time+1]){
+time++
+if(time===end||current().events.some(e=>e.type===$('stop').value))pause()
+render()
+}
+},Number($('speed').value))
+}
+const packetById=n=>worlds[mode][Math.floor(n/100)].sent.find(p=>p.id===n)
+const openButton=p=>'<button data-packet="'+p.id+'">Пакет №'+p.id+' · '+p.size+' Б</button>'
+const kind=p=>p.kind===2?'Запрос':p.kind===3?'Ответ':'Отчёт'
+function packet(n){
+pause()
+const p=packetById(n),bytes=Array.from(p.bytes),q=receive(bytes),hex=bytes.map(x=>x.toString(16).padStart(2,'0')).join(' ')
+const text=r=>kind(r)+' · '+keys[r.k]+(r.kind===2?'':' · '+fmt(r.k,r.v))
+const other=p.reply?packetById(p.reply):p.kind===2?worlds[mode].slice(p.t,time+1).flatMap(w=>w.sent).find(x=>x.reply===p.id):null
+const related=other?'<p>'+(p.reply?'Запрос':'Ответ')+' · '+openButton(other)+'</p>':''
+show('<small>'+kind(p)+'　/　'+bytes.length+' Б</small><h2>Пакет №'+n+'</h2><p>'+names[p.from]+' → '+names[p.to]+'</p><p>Отправлен '+when(p.t)+'<br>'+(time>=p.arrive?'Доставлен ':'Ожидается ')+when(p.arrive)+'</p><b>Отправитель</b><p>'+text(p)+'</p><b>Получатель</b><p>'+(time>=p.arrive?text(q):'В пути · память не обновлена')+'</p>'+related+'<b>Структура UAL</b><code>['+[q.kind||1,q.t,q.from,q.to,q.k,q.v,...(q.reply?[q.reply]:[])].join(', ')+']</code><small>Тип, час, источник, адресат, признак, значение (для запроса 0), у ответа — номер запроса.</small><details><summary>Исходные байты · HEX</summary><code>'+hex+'</code></details><p><button data-jump="'+p.t+'" data-id="'+p.from+'">К отправке</button> <button data-jump="'+p.arrive+'" data-id="'+p.to+'" '+(p.arrive>end?'disabled':'')+'>К получению</button></p>')
+}
+function truth(s,k){return [s.storm,s.battery,s.water,s.pump,s.gen,s.stock,s.tank,s.food,s.mem[3][8].v,null,null,null,null,null,s.mem[4][8].v][k]}
+function facts(s,only){
+return Object.entries(s.mem[id]).filter(([k])=>!only||only.includes(+k)).sort((a,b)=>b[1].t-a[1].t).map(([key,r])=>{
+const k=Number(key),real=truth(s,k)
+return '<div class="entry"><div class="item"><b>'+keys[k]+'</b><span class="accent">'+fmt(k,r.v)+'</span></div><small>'+(r.msg?names[r.from]:'Своё наблюдение')+' · возраст '+(time-r.t)+' ч</small>'+
+(r.msg?'<br><small class="'+(real!==r.v?'warn':'')+'">В мире сейчас · '+fmt(k,real)+'</small><br>'+openButton(packetById(r.msg))+(['online','adaptive'].includes(mode)&&time<end?'<button data-forget="'+k+'">Забыть в ветке</button>':''):'')+'</div>'
+}).join('')
+}
+function policyView(s){
+const p=s.policy
+if(!p)return ''
+let out=''
+if(id===6){
+out='<div class="learn"><small>План рассылки · окно '+(Math.floor((s.t-1)/12)+1)+' из 60</small><b>'+plans[p.arm]+'</b><small>Текущий счёт '+p.bill.toFixed(1)+' · меньше лучше</small>'
+out+='<table><tr><th>План</th><th>Окон</th><th>Среднее</th></tr>'+plans.map((name,i)=>'<tr class="'+(i===p.arm?'accent':'')+'"><td>'+name+'</td><td>'+p.counts[i]+'</td><td>'+(p.counts[i]?(p.totals[i]/p.counts[i]).toFixed(1):'—')+'</td></tr>').join('')+'</table></div>'
+}
+if(tab==='why'){
+out+='<div class="learn"><small>Обмен в этот час</small>'+s.notes[id].map(x=>'<p>'+x+'</p>').join('')+
+(!s.notes[id].length?'Нет новых решений об обмене.':'')+'</div>'
+for(const [key,a] of Object.entries(p.links)){
+const [i,k]=key.split('.').map(Number)
+if(i!==id)continue
+out+='<div class="learn"><b>'+keys[k]+'</b><small>Смен '+a.changes+' за '+a.elapsed+' ч · '+a.n+' сравнений</small><small>Предел возраста '+lifetime(a)+' ч</small></div>'
+}
+}
+return out
+}
+let cross=true
+$('sample').onchange=e=>{
+pause();economy.seed=trustConfig.seed=+e.target.value;runs=new WeakMap();tab='witness';render()
+}
+$('cross').onchange=e=>{pause();cross=!!+e.target.value;tab='witness';render()}
+function checkAuthorsAt(r){id=6;tab='witness';seek(r*6)}
+$('peak').onclick=()=>checkAuthorsAt(30)
+$('beforeExpiry').onclick=()=>checkAuthorsAt(36)
+$('showWitness').onclick=()=>authorDetails(1)
+function witnessPanel(s){
+$('witnessPanel').hidden=$('witness').hidden=!s?.policy
+if(!s?.policy){if(s&&tab==='witness')tab='mem';return}
+$('sample').value=trustConfig.seed
+$('cross').value=+cross
+const {witness:w,social,reference}=analysisAt(worlds[mode],time)
+$('showWitness').disabled=!w
+if(!w){$('witResult').textContent='Первая оценка через 6 часов.';return}
+const avg=x=>percent(x.agents.flatMap(a=>a.scores.filter(s=>s.peer===2)).reduce((v,s)=>v+s.rate,0)/8)
+$('witResult').innerHTML='<p>Доверие к водозабору　·　W07 '+avg(w)+'　·　W06 '+avg(social)+'　·　W07 без слуха '+avg(reference)+'</p><small>Окно '+w.round+' из 120 · среднее по восьми агентам. Выбор ненадёжного источника с начала опыта · W07 '+percent(w.total.chosen/w.total.tasks)+' / W06 '+percent(social.total.chosen/social.total.tasks)+'</small>'
+}
+function witnessView(){
+const {witness:w,social}=analysisAt(worlds[mode],time)
+if(!w)return '<p>Ждём первое окно.</p>'
+const a=w.agents[id],base=social.agents[id]
+return '<div class="learn"><small>'+when(w.round*6)+' · выбор агента</small><b>'+names[a.chosen]+'</b>Без поправки · '+names[base.chosen]+'</div><p>Вес авторов · нажмите для разбора</p>'+
+a.authors.map((v,i)=>i===id?'':'<button class="msg" data-author="'+i+'">'+names[i]+' · <b class="'+(v.weight<1?'warn':'accent')+'">'+percent(v.weight)+'</b><small>Совпало '+v.agree+' · разошлось '+v.conflict+'</small></button>').join('')+
+'<p>Источник · W06 → W07</p>'+a.scores.map((s,j)=>'<button class="msg" data-reviews="'+s.peer+'">'+names[s.peer]+' · '+percent(base.scores[j].rate)+' → '+percent(s.rate)+'</button>').join('')
+}
+function authorDetails(author){
+pause()
+const {social:s,witness:w,clean}=analysisAt(worlds[mode],time)
+const a=w.agents[id].authors[author]
+const entries=assessAuthors(s.events,id,s.round,cross,clean.events).received.filter(e=>e.author===author).reverse()
+show('<h2>'+names[author]+'</h2><p>Наблюдатель · '+names[id]+'　/　окно '+s.round+'</p><b>Вес '+percent(a.weight)+'</b> · совпало '+a.agree+' · разошлось '+a.conflict+'<p>Каждое расхождение сверх числа совпадений вдвое уменьшает вес всех отзывов этого автора. Без проверки вес остаётся 100%.</p>'+
+(entries.map(e=>'<div class="entry"><b>'+names[e.subject]+' · '+(e.ok?'положительный':'отрицательный')+'</b><br>Окно '+e.at+' · '+({own:'личная сверка',others:'два других автора',none:'нет подтверждения'})[e.basis]+(e.basis==='none'?'':e.match?' · совпало':' · разошлось')+'<br><button data-reviews="'+e.subject+'">Пути отзывов</button></div>').join('')||'Нет доставленных отзывов этого автора.'))
+}
+let socialConfig={rumor:true,dedup:true}
+const percent=x=>(100*x).toFixed(1)+'%'
+for(const k of ['rumor','dedup'])$(k).onchange=e=>{
+pause();socialConfig[k]=!!+e.target.value;tab='social';render()
+}
+function socialPanel(s){
+$('socialPanel').hidden=$('social').hidden=!s?.policy
+if(!s?.policy){if(s&&tab==='social')tab='mem';return}
+for(const k of ['rumor','dedup'])$(k).value=+socialConfig[k]
+const x=analysisAt(worlds[mode],time).social
+if(!x){$('socialResult').textContent='Первый выбор в конце шестого часа.';return}
+const t=x.total
+const mean=y=>y.agents.flatMap(a=>a.scores.filter(v=>v.peer===2)).reduce((u,v)=>u+v.rate,0)/8
+const clean=analysisAt(worlds[mode],time).clean
+$('socialResult').innerHTML='<p>Выбор ненадёжного источника за '+t.tasks+' заданий　·　По отзывам '+percent(t.chosen/t.tasks)+'　·　Наугад '+percent(t.blind/t.tasks)+'</p><small>Оценка водозабора сейчас · '+percent(mean(x))+'　/　без слуха '+percent(mean(clean))+'　·　среднее по 8 незнакомым агентам</small>'
+}
+function waveAt(r){id=6;tab='social';seek(r*6)}
+$('wave').onclick=()=>waveAt(30)
+$('afterWave').onclick=()=>waveAt(42)
+function socialView(){
+const x=analysisAt(worlds[mode],time).social
+if(!x)return '<p>Первое окно ещё не завершено.</p>'
+const a=x.agents[id]
+return '<div class="learn"><small>'+when(x.round*6)+' · выбор по чужим отзывам</small><b>'+names[a.chosen]+'</b>Наблюдатель · '+(a.weak?'ненадёжный':'надёжный')+' источник<p>Случайный выбор · '+names[a.blind]+'</p></div><p>Источники без прямого контакта. Нажмите на строку, чтобы увидеть путь отзыва.</p>'+
+a.scores.slice().sort((a,b)=>b.rate-a.rate).map(s=>'<button class="msg" data-reviews="'+s.peer+'">'+names[s.peer]+' · '+percent(s.rate)+'<small>Отзывов '+s.count+' · доставок '+s.copies+'</small></button>').join('')
+}
+function reviewList(peer){
+pause()
+const {social:x}=analysisAt(worlds[mode],time)
+const paths=e=>routesFor(e,id,x.round)
+const entries=x.events.filter(e=>e.subject===peer&&paths(e).length).reverse()
+show('<h2>'+names[peer]+'</h2><p>Кому · '+names[id]+'　/　'+when(x.round*6)+'</p><small>Только наблюдатель видит пометку о вымышленном отзыве. Номер пакета ведёт к архивному заданию W05.</small>'+
+(entries.map(e=>{
+const routes=paths(e).map(h=>Array.from({length:Math.abs(h)+1},(_,j)=>names[(e.author+Math.sign(h)*j+12)%12]).join(' → ')+' · окно '+(e.r+Math.abs(h)))
+return '<div class="entry"><b class="'+(e.ok?'accent':'warn')+'">'+(e.ok?'Положительный':'Отрицательный')+'</b> · '+names[e.author]+' · окно '+e.r+'<p>'+routes.join('<br>')+'</p>'+(e.packet?openButton(packetById(e.packet))+' <button data-case="'+e.r*6+'" data-who="'+e.author+'">К сверке W05</button>':'Вымышленный отзыв · без сверки')+'</div>'
+}).join('')||'<p>Отзывов пока нет. Исходная оценка 50%.</p>'))
+}
+let trustConfig={seed:1,check:.25,common:0}
+for(const k of ['check','common'])$(k).onchange=e=>{
+pause();trustConfig[k]=+e.target.value;runs=new WeakMap();tab='trust';render()
+}
+$('swap').onclick=()=>{tab='trust';seek(366)}
+function trustPanel(s){
+$('trustPanel').hidden=$('trust').hidden=!s?.policy
+if(!s?.policy){if(s&&tab==='trust')tab='mem';return}
+for(const k of ['check','common'])$(k).value=trustConfig[k]
+const x=analysisAt(worlds[mode],time).trust
+$('examples').disabled=!x?.totals.tasks
+const t=x?.totals
+$('trustResult').innerHTML=t?.tasks?'<p>Ошибки из '+t.tasks+' заданий　·　Случайный источник '+t.random+'　·　По доверию '+t.chosen+'　·　Большинство '+t.vote+'</p><small>Голосование исправило '+t.fixed+' ответов и испортило '+t.spoiled+' верных. Сверок с архивом '+t.checks+'.</small>':'Ждём первое задание. Окно длится 6 часов.'
+}
+$('examples').onclick=()=>{
+pause()
+const lines=[[],[],[]]
+for(let h=time-time%6;h>=6;h-=6){
+const x=analysisAt(worlds[mode],h).trust
+x.agents.forEach((a,i)=>{
+if(!a)return
+const real=packetById(a.target).v
+const group=a.common?2:a.correct&&a.vote!==real?1:!a.correct&&a.vote===real?0:-1
+if(group>=0&&lines[group].length<4)lines[group].push('<button class="msg" data-case="'+h+'" data-who="'+i+'">'+when(h)+' · '+names[i]+' · №'+a.target+'</button>')
+})
+}
+show('<h2>Что изменило голосование</h2>'+['Исправило ошибку','Испортило верный ответ','Общий сбой'].map((title,j)=>'<h3>'+title+'</h3>'+(lines[j].join('')||'До этого часа примеров нет.')).join(''))
+}
+function trustView(){
+const x=analysisAt(worlds[mode],time).trust,a=x?.agents[id]
+if(!a)return '<p>Пока нет архивного задания.</p>'
+const p=packetById(a.target)
+const describe=v=>fmt(p.k,v)+(v===p.v?' · верно':' · ошибка')
+return '<div class="learn"><small>'+when(x.round*6)+' · '+keys[p.k]+'</small><b>'+names[a.primary]+' · '+describe(a.chosen)+'</b>'+(a.probe?'Пробный выбор':'Максимальная оценка')+'<p>Большинство · '+describe(a.vote)+'</p><small>Наблюдатель видит архив · '+fmt(p.k,p.v)+(a.common?' · общий сбой':'')+'</small>'+openButton(p)+'<p>'+(a.verified?'Агент получит результат сверки перед следующим выбором.':'Агент не узнает результат этой проверки.')+'</p></div>'+
+'<p>Доверие перед выбором · три возможных ответа</p>'+a.replies.map((r,j)=>{
+const bytes=transfer(r).bytes
+return '<div class="entry"><b class="'+(r.from===a.primary?'accent':'')+'">'+names[r.from]+' · '+(100*a.scores[j].rate).toFixed(1)+'%</b><br>'+describe(r.v)+(r.from===a.primary?' · выбран':'')+(r.from===a.random?' · контроль':'')+'<details><summary>Ответ UAL · '+bytes.length+' Б</summary><code>'+JSON.stringify(r)+'</code><code>'+Array.from(bytes,z=>z.toString(16).padStart(2,'0')).join(' ')+'</code></details></div>'
+}).join('')+'<small>Оценка основана на личных сверках. В режиме голосования нужны все три ответа.</small>'
+}
+let economy={capacity:2,rent:.5,price:1,seed:1}
+for(const k of ['capacity','rent','price'])$(k).onchange=e=>{
+pause();economy[k]=+e.target.value;runs=new WeakMap();tab='share';render()
+}
+function network(s){
+$('network').hidden=$('share').hidden=!s?.policy
+if(!s?.policy){if(s&&tab==='share')tab='mem';return}
+for(const k of ['capacity','rent','price'])$(k).value=economy[k]
+const {shared,solo}=analysisAt(worlds[mode],time)
+$('peers').disabled=!shared
+$('bill').innerHTML=shared?'<b>Затраты · '+shared.total.cost.toFixed(1)+' с обменом　/　'+solo.total.cost.toFixed(1)+' без обмена</b><br>Своя память · '+shared.total.local+'　Соседи · '+shared.total.remote+'　Архив · '+shared.total.archive+'<br><small>'+shared.total.ops+' операций　·　'+shared.total.slots+' записей за все окна　·　'+shared.total.bytes+' Б　·　меньше затрат лучше</small>':'Первое задание в конце шестого часа.'
+}
+const sourceOf=a=>a.spent.local?'Своя память':a.spent.remote?'Ответ · '+names[a.peer]:a.target==null?'Нет задания':'Архив'
+$('peers').onclick=()=>{
+pause()
+const {shared}=analysisAt(worlds[mode],time)
+show('<h2>Кто у кого спрашивает</h2><p>'+when(shared.round*6)+' · выберите агента для просмотра памяти и пакетов.</p>'+shared.agents.map((a,i)=>'<button class="msg" data-peer="'+i+'">'+names[i]+' · '+sourceOf(a)+'<small>В памяти '+a.cache.map(x=>'№'+x.id).join(', ')+'　·　ответов '+a.served.filter(x=>x.hit).length+'</small></button>').join(''))
+}
+function sharing(){
+const {shared}=analysisAt(worlds[mode],time)
+const a=shared?.agents[id]
+if(!a?.target)return '<p>Ждём первое задание с данными.</p>'
+const p=packetById(a.target),b=a.spent
+const hex=bytes=>Array.from(bytes,x=>x.toString(16).padStart(2,'0')).join(' ')
+return '<div class="learn"><small>Окно '+shared.round+' · '+when(shared.round*6)+'</small><b>'+sourceOf(a)+'</b>'+keys[p.k]+' · '+fmt(p.k,a.value)+'<br>'+openButton(p)+'<p>'+b.ops+' оп. + '+b.slots+' × '+economy.rent+' за хранение + '+b.bytes+' Б × '+economy.price+'/1000 = '+b.cost.toFixed(3)+'</p></div>'+
+'<p>Память · '+a.cache.length+' / '+economy.capacity+'</p>'+a.cache.map(x=>'<div class="entry">'+keys[packetById(x.id).k]+' · '+fmt(packetById(x.id).k,x.value)+'<br><small>Оценка '+x.score.toFixed(2)+'</small> '+openButton(packetById(x.id))+'</div>').join('')+
+(a.evicted.length?'<p>Забыто или отклонено<br>'+a.evicted.map(n=>openButton(packetById(n))).join(' ')+'</p>':'')+
+'<p>Обмен за это окно</p>'+(a.sent.length?(a.explore?'Пробный запрос': 'Запрос по оценке затрат')+' → '+names[a.peer]+(b.remote?'':' · нет записи'):b.local?'Запись уже есть':'Связь слишком дорога')+
+a.sent.map(({q,bytes})=>'<details><summary>'+(q.kind===2?'Запрос':'Ответ')+' · '+bytes.length+' Б</summary>'+names[q.from]+' → '+names[q.to]+'<code>'+JSON.stringify(q)+'</code><code>'+hex(bytes)+'</code></details>').join('')+
+a.served.map(r=>'<button class="msg" data-peer="'+r.from+'">От '+names[r.from]+' · №'+r.id+' · '+(r.hit?'ответил':'нет записи')+'</button>').join('')+
+'<small>Обмен идёт до обновления памяти. Выбор соседа учитывает предыдущие ответы.</small>'
+}
+let viewControl=false,config={slots:12,quota:2,shift:true,seed:1},runs=new WeakMap()
+function analysisAt(rows,t){
+let log=runs.get(rows)
+if(!log){log=[{}];runs.set(rows,log)}
+while(log.length<=Math.floor(t/6)){
+const h=log.length*6,batch=rows.slice(h-5,h+1).flatMap(s=>s.incoming)
+const prev=log.at(-1)
+const shared=exchange(prev.shared,batch,{...economy,link:true})
+const trust=trustStep(prev.trust,shared,trustConfig)
+log.push({shared,trust,solo:exchange(prev.solo,batch,{...economy,link:false}),study:audit(prev.study,batch,config),control:audit(prev.control,batch,config,true)})
+}
+const key=JSON.stringify([socialConfig,cross])
+if(log.key!==key){log.key=key;log.next=1}
+while(log.next<=Math.floor(t/6)){
+const x=log[log.next],prior=log[log.next-1]
+const cfg={...socialConfig,seed:trustConfig.seed}
+x.clean=socialStep(prior.clean,x.trust,{...cfg,rumor:false})
+x.social=cfg.rumor?socialStep(prior.social,x.trust,cfg):x.clean
+x.reference=witnessStep(prior.reference,x.clean,{...cfg,cross},x.clean.events)
+x.witness=cfg.rumor?witnessStep(prior.witness,x.social,{...cfg,cross},x.clean.events):x.reference
+log.next++
+}
+return log[Math.floor(t/6)]
+}
+function lab(s){
+$('lab').hidden=$('study').hidden=!s?.policy
+if(!s)return
+if(!s.policy){if(tab==='study')tab='why';return}
+for(const k of ['slots','quota','shift'])$(k).value=+config[k]
+const {study,control}=analysisAt(worlds[mode],time)
+$('team').disabled=!study
+$('result').innerHTML=study?[study,control].map((x,i)=>'<span>'+(i?'Случайный выбор':'Обучение')+' · '+x.done+' / '+x.total+' проверено · '+x.points+' баллов</span>').join('')+'<small>За '+study.round+' полных окон по 6 ч</small>':'Первая проверка в конце шестого часа.'
+}
+for(const k of ['slots','quota','shift'])$(k).onchange=e=>{
+pause();config[k]=k==='shift'?!!+e.target.value:+e.target.value;runs=new WeakMap();render()
+}
+$('turn').onclick=()=>{tab='study';seek(366)}
+$('team').onclick=()=>{
+pause()
+const {study,control}=analysisAt(worlds[mode],time)
+show('<h2>Темы проверок</h2><p>Слева направо · последние '+study.agents[0].history.length+' окон. Выберите агента, чтобы открыть его опыт.</p>🔵 Вода　🟢 Еда　🟠 Службы'+[study,control].map((x,j)=>'<h3>'+(j?'Случайный выбор':'Обучение')+'</h3>'+x.agents.map((a,i)=>'<button class="trace" data-control="'+j+'" data-person="'+i+'"><strong>'+names[i]+'</strong>'+a.history.map(h=>'<i class="a'+h.arm+'" title="'+streams[h.arm]+' · '+h.reward+'"></i>').join('')+'</button>').join('')).join(''))
+}
+function experience(){
+const {study,control}=analysisAt(worlds[mode],time)
+if(!study)return '<p>Агент пока не получил награду. Первое окно закончится в час 6.</p>'
+const a=(viewControl?control:study).agents[id],h=a.history.at(-1)
+return '<div class="learn"><button id="toggleControl">'+(viewControl?'Контроль → к обучению':'Обучение → к контролю')+'</button><small>Окно '+h.round+' · '+when(h.round*6)+'</small><b>'+streams[h.arm]+' · +'+h.reward+' балл.</b>'+a.reason+' · проверено '+h.ids.length+' из '+config.quota+' возможных<p>Средняя награда перед выбором</p>'+streams.map((n,k)=>n+' '+(a.avg[k]?.toFixed(2)??'—')).join('　')+'<small>Сравнение · '+streams[(viewControl?study:control).agents[id].arm]+'</small></div><p>Память обучения · '+a.history.length+' / '+config.slots+'</p>'+a.history.slice().reverse().map(r=>'<div class="entry"><small>'+when(r.round*6)+'</small><br>'+streams[r.arm]+' · +'+r.reward+'<br>'+r.ids.map(n=>openButton(packetById(n))).join(' ')+'</div>').join('')
+}
+function inspect(s){
+if(tab==='witness'){$('policy').innerHTML='';$('inspect').innerHTML=witnessView();return}
+if(tab==='social'){$('policy').innerHTML='';$('inspect').innerHTML=socialView();return}
+if(tab==='trust'){$('policy').innerHTML='';$('inspect').innerHTML=trustView();return}
+if(tab==='share'){$('policy').innerHTML='';$('inspect').innerHTML=sharing();return}
+if(tab==='study'){$('policy').innerHTML='';$('inspect').innerHTML=experience();return}
+$('policy').innerHTML=policyView(s)
+const [action,used]=s.why[id]
+let html='<div class="note"><small>Действие · '+when(time)+'</small>'+action+'</div>'
+if(tab==='mem'){
+html+='<div class="item"><small>Текущие записи · '+Object.keys(s.mem[id]).length+'</small><button id="past">Что изменилось?</button></div>'+facts(s)
+}else if(tab==='mail'){
+const messages=[]
+for(let t=time;t>=1;t--){
+const w=worlds[mode][t]
+for(const p of [...w.incoming.filter(p=>p.to===id),...w.sent.filter(p=>p.from===id)]){
+messages.push('<button class="msg" data-packet="'+p.id+'"><small>'+when(t)+' · №'+p.id+' · '+p.size+' Б</small>'+(p.from===id?'↗ '+names[p.to]:'↙ '+names[p.from])+' · '+kind(p)+' · '+keys[p.k]+' <b>'+(p.kind===2?'':fmt(p.k,p.v))+'</b></button>')
+}
+if(messages.length>=50)break
+}
+html+='<small>Последние 50 отправок и получений</small><div class="scroll">'+(messages.slice(0,50).join('')||'<p>К этому часу пакетов нет.</p>')+'</div>'
+}else{
+html+='<small>Связанные записи этого часа</small>'+facts(s,used)
+for(const k of used)if(!s.mem[id][k])html+='<p>'+keys[k]+' · нет сведений</p>'
+html+='<p><small>Смена действий за последние сутки</small></p>'
+for(let t=time;t>=Math.max(1,time-23);t--){
+const a=worlds[mode][t].why[id][0]
+if(t===1||worlds[mode][t-1].why[id][0]!==a)html+='<button class="msg" data-jump="'+t+'"><small>'+when(t)+'</small>'+a+'</button>'
+}
+}
+const box=$('inspect'),scroll=box.querySelector('.scroll')?.scrollTop
+box.innerHTML=html
+if(scroll&&box.querySelector('.scroll'))box.querySelector('.scroll').scrollTop=scroll
+}
+function render(){
+$('time').value=time;$('agent').value=id;$('scenario').value=mode
+$('clock').textContent=when(time)
+const s=current()
+$('status').textContent=worlds[mode].length<=end?'Расчёт · '+(worlds[mode].length-1)+' / 720':'Час '+time+' / 720'
+document.querySelector('.layout').hidden=$('events').parentNode.hidden=!s
+$('download').disabled=!s
+lab(s)
+network(s)
+trustPanel(s)
+socialPanel(s)
+witnessPanel(s)
+if(!s)return
+$('agentId').textContent='АГЕНТ '+String(id).padStart(2,'0')
+$('weather').innerHTML=(s.storm?'❄ Метель':'◉ Ясно')+' · '+s.queue.length+' в пути'
+paint(s,id,net)
+$('kpis').innerHTML=[['Вода у жителей',s.tank+' л'],['Еда у жителей',s.food+' порц.'],['Батарея',s.battery+' кВт·ч'],['Насос',s.pump?'Работает':'Авария']].map(([a,b])=>'<div><small>'+a+'</small><b>'+b+'</b></div>').join('')
+$('cut').disabled=!['adaptive','online'].includes(mode)||time===end
+$('threshold').value=mode==='branch'&&branch.threshold?branch.threshold:threshold
+$('fixed').value=(mode==='branch'?branch.fixed:fixed)??-1
+$('fixed').disabled=mode!=='adaptive'
+$('threshold').disabled=mode!=='adaptive'
+const p=s.policy
+$('counts').innerHTML=p?'<small>Порог '+p.threshold+' · запросы '+p.requests+' · ответы '+p.answers+' · забыто '+p.expired+' · пропущено плановых отправок '+p.skipped+' · счёт посёлка '+(p.totals.reduce((a,b)=>a+b,0)+(s.t%12?p.bill:0)).toFixed(1)+'</small>':''
+$('comparison').innerHTML='<table><tr><th>Режим</th><th>Нехватка, л</th><th>Порций</th><th>Рейсы</th><th>Байт</th></tr>'+Object.entries(worlds).map(([k,rows])=>{
+const w=rows[time]
+return w?'<tr class="'+(mode===k?'accent':'')+'"><td>'+({online:'W01',adaptive:'W02',offline:'Без связи',branch:'Ветка'})[k]+'</td><td>'+w.lostWater+'</td><td>'+w.lostFood+'</td><td>'+w.trips+'</td><td>'+w.bytes.toLocaleString('ru')+'</td></tr>':''
+}).join('')+'</table>'
+$('branchInfo').textContent=branch?'Моя ветка · после '+when(branch.t)+' · '+(branch.forget?names[branch.forget.id]+' забывает «'+keys[branch.forget.k]+'»':'новые отправки отключены'):'Сравнение на одном часу. Нехватка воды и еды суммируется.'
+document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab))
+inspect(s)
+let log=[]
+for(let t=time;t>=1&&log.length<60;t--)for(const e of worlds[mode][t].events){
+if(!$('filter').value||$('filter').value===e.type)log.push('<button data-id="'+e.id+'" data-jump="'+t+'" class="'+(['fault','short'].includes(e.type)?'warn':'')+'"><small>'+when(t)+'</small> '+names[e.id]+' · '+e.text+'</button>')
+}
+$('events').innerHTML=log.join('')||'<p>Событий пока нет.</p>'
+}
+function fork(t,forget,source=mode==='adaptive'?threshold:false,plan=fixed){
+pause();branch={t,forget,threshold:source,fixed:plan};mode='branch'
+$('scenario').options[2].disabled=false
+build(mode,forget?Infinity:t,forget)
+seek(t+1)
+}
+function select(i){pause();id=i;if(!['study','share','trust','social','witness'].includes(tab))tab='mem';render();if(innerWidth<=760)document.querySelector('.inspector').scrollIntoView({block:'start'})}
+document.addEventListener('click',e=>{
+const b=e.target.closest('button,[data-agent]')
+if(!b)return
+const d=b.dataset
+if(b.id==='toggleControl'){pause();viewControl=!viewControl;render()}
+if(d.author!=null)authorDetails(+d.author)
+if(d.reviews!=null)reviewList(+d.reviews)
+if(d.case!=null){$('modal').close();id=+d.who;tab='trust';seek(+d.case);document.querySelector('.inspector').scrollIntoView({block:'nearest'})}
+if(d.peer!=null){pause();$('modal').close();id=+d.peer;tab='share';render();document.querySelector('.inspector').scrollIntoView({block:'nearest'})}
+if(d.person!=null){viewControl=!!+d.control;$('modal').close();id=+d.person;tab='study';render();document.querySelector('.inspector').scrollIntoView({block:'nearest'})}
+if(d.agent!=null)select(+d.agent)
+if(d.tab){tab=d.tab;render()}
+if(d.packet)packet(+d.packet)
+if(d.jump){$('modal').close();if(d.id!=null){id=+d.id;tab='mem'}seek(+d.jump)}
+if(d.forget)fork(time,{id,k:+d.forget,t:time})
+if(b.id==='past'){
+pause()
+const lines=[]
+for(let t=time;t>=1&&lines.length<60;t--){
+const w=worlds[mode][t].mem[id],old=worlds[mode][t-1]?.mem[id]||{}
+for(const k of new Set([...Object.keys(w),...Object.keys(old)])){
+if(w[k]?.v!==old[k]?.v)lines.push('<div class="entry"><small>'+when(t)+'</small><br>'+keys[k]+' · '+fmt(+k,old[k]?.v)+' → '+fmt(+k,w[k]?.v)+' '+(w[k]?.msg?openButton(packetById(w[k].msg)):'')+'</div>')
+}
+}
+show('<h2>'+names[id]+'</h2>Последние изменения значений'+lines.join(''))
+}
+})
+$('map').onkeydown=e=>{if(['Enter',' '].includes(e.key)&&e.target.dataset.agent){e.preventDefault();select(+e.target.dataset.agent)}}
+names.forEach((n,i)=>$('agent').add(new Option(n,i)))
+$('agent').onchange=e=>select(+e.target.value)
+$('time').oninput=e=>seek(+e.target.value)
+$('prev').onclick=()=>seek(time-1)
+$('next').onclick=()=>seek(time+1)
+$('go').onclick=play
+$('speed').onchange=()=>{if(timer){pause();play()}}
+$('fixed').onchange=e=>{pause();fixed=+e.target.value===-1?null:+e.target.value;build('adaptive');render()}
+$('threshold').onchange=e=>{pause();threshold=+e.target.value;build('adaptive');render()}
+$('training').onclick=()=>{mode='adaptive';if(fixed!==null){fixed=null;build('adaptive')}id=6;tab='why';seek(49)}
+$('end').onclick=()=>seek(720)
+$('incident').onclick=()=>{id=10;tab='mem';seek(32)}
+$('filter').onchange=render
+$('scenario').onchange=e=>{mode=e.target.value;seek(time)}
+$('cut').onclick=()=>fork(time,null)
+$('net').onclick=()=>{net=!net;$('net').setAttribute('aria-pressed',String(net));render()}
+$('close').onclick=()=>$('modal').close()
+$('guide').onclick=()=>{pause();show('<h2>W07 · Доверие к авторам</h2><p>Выбор прогона меняет начальное число W04–W07. Выберите прогон 2 для примера сверки с двумя авторами или 1 для примера личного расхождения. Нажмите «Во время слуха», затем «Разобрать отзывы». Посёлок оценивает энергостанцию по доступным сейчас отзывам. «До удаления» показывает окно 36, когда все шесть вымышленных отзывов ещё в пределах срока хранения. Управление слухом находится в W06.</p><p>При проверке отзыва агент сначала берёт большинство своих сверок по той же теме за последние 15 окон. Если перевеса нет, в расширенном режиме нужны два других автора с одинаковым знаком большинства. Каждый автор даёт один голос. Отзывы без опоры не меняют вес. За каждое превышение числа расхождений над совпадениями вес автора уменьшается вдвое. Все его доступные отзывы пересчитываются с этим весом.</p><p>Совпадение мнений не гарантирует истинности сведений. При выборе агент не видит пометку о вымысле. Контроль без слуха используется для сравнения. W07 не меняет поставки и сверки предыдущих опытов.</p><h2>W06 · Социальная память</h2><p>Выберите «Волна слухов», затем «Водозабор» в отзывах посёлка. В окне 30 видны отрицательные отзывы энергостанции. «После слухов» переносит в окно 42. В этот момент все вымышленные отзывы уже истекли.</p><p>После сверки W05 автор отправляет отзыв в обе стороны по кольцу. Копия проходит один узел за 6 часов и максимум 9 переходов. Агент выбирает из восьми источников за пределами своих прямых контактов. При равных оценках выбор случаен. В таблице сравнивается частота выбора ненадёжного источника. Это отдельное задание без влияния на W05 и снабжение.</p><p>Вес отзыва убывает на 10% за окно после первого шага. В возрасте 16 окон отзыв удаляется. Оценка равна (1 + вес положительных) / (2 + общий вес). Сравните учёт отзыва один раз с подсчётом всех копий. В окнах 21–26 в режиме слуха энергостанция добавляет по одному вымышленному отрицательному отзыву о водозаборе. Параметры сверки и общих ошибок W05 влияют на реальные отзывы.</p><h2>W05 · Доверие</h2><p>В этой задаче три источника имеют копии показаний из заданий W04. Два находятся рядом на кольце, третий напротив. У шести источников вероятность ошибки 65%, у остальных 5%. В день 16 группы меняются местами. В режиме общего сбоя в 15% заданий все три копии одновременно неверны. Для остальных заданий ошибки независимы. Неверные копии одного показания совпадают.</p><p>Агент видит результат сверки только для своего выбранного ответа и только при назначенной проверке, начиная со следующего окна. Числа удачных и неудачных сверок убывают на 8% за окно. Доверие равно (1 + удачные) / (2 + все). В 10% случаев агент пробует случайный источник, иначе выбирает максимальное доверие. При равенстве выбор случаен.</p><p>Откройте «Разобрать ошибки» и выберите событие. Наблюдателю доступны исходное показание, оценки и три возможных ответа. Сравниваем точность выбора с одним случайным ответом и голосованием трёх. Для голосования нужно три ответа. Расходы на него и сверку в W04 не входят. Снабжение W02 не меняется.</p><h2>W04 · Общая память</h2><p>Каждые пять дней берём шесть последних доставленных показаний W02. Каждые шесть часов все независимо ищут по одному случайному показанию из этого набора. Это отдельная архивная задача. Обмен W04 проходит внутри окна по собственному каналу и не влияет на снабжение. Отключение связи на карте касается W02.</p><p>Выберите «Кто у кого спрашивает» или «Обмен». Если своей записи нет, агент оценивает цену запроса. Из двух соседей по кольцу он предпочитает того, кто помог раньше. При отсутствии ответа он восстанавливает показание из архива. Номер исходного пакета передаётся в поле v запроса и reply ответа. Разверните строку запроса для просмотра байтов.</p><p>Поиск стоит 1, запрос и ответ ещё по 1, чтение архива 10. Хранение оплачивается за запись в конце каждого окна. Связь оплачивается за 1000 байт. Контроль без обмена получает те же задания.</p><p>Оценка записи за окно уменьшается на 20%. За собственное обращение прибавляется 1, за получение от соседа 0,15, за каждый ответ соседу 1. Остаются лучшие записи с оценкой не ниже половины цены хранения. В начале пятидневки память очищается.</p><h2>W03 · Индивидуальное обучение</h2><p>Поверх W02 двенадцать агентов раз в 6 часов независимо выбирают одну тему проверки копий доставленных пакетов. Службы включают погоду и энергетику. Для каждой темы очередь делится по кругу в случайном порядке. Остаток пропускается. Одна проверка означает декодирование и сверку полей. Результаты не влияют на снабжение и трафик.</p><p>Агент помнит последние 6, 12 или 24 результата. Он пробует незнакомые темы, затем выбирает лучшую среднюю награду. С вероятностью 1/8 выбирает наугад. В контроле выбор всегда случайный. Лимиты касаются только проверки и её истории. Цена проверки равна 1, в режиме смены приоритета вода стоит 3 первые 15 дней, затем еда стоит 3. Агент узнаёт награду после работы.</p><p>Откройте «Все агенты» и выберите строку. В разделе «Опыт» можно открыть проверенный пакет. Время указывает конец окна. «День 16» показывает первую проверку после смены цены.</p><h2>Перевал · W02</h2><p>Выбор плана и порога пересчитывает W02 с начала суток 1. «К обучению» включает автовыбор и показывает первый выбор после четырёх проб по 12 часов. В посёлке сравниваются счета за связь и дефицит. За 100 байт обмена с посёлком начисляется 1 балл, за недостающий литр — 60, за порцию — 180. При низком запасе отправляется экстренное сообщение вне плана. После первых проб с вероятностью 1/8 выбирается случайный план.</p><p>Выберите водовоз и «Решения». Чем старше запись и быстрее менялись показания, тем выше оценка пользы проверки. Запрос отправляется выше порога, если нет незакрытого запроса и агент доступен. Порог меняет весь прогон W02. Отчёты об аварии отправляются независимо от порога. Старая запись исчезает через 6–36 часов, опыт сохраняется.</p><p>«30 суток» показывает итог. Ветка наследует порог на момент создания. В W01 связь идёт по расписанию.</p><p>Нажмите «К аварии». У механика ещё есть старый отчёт об исправном насосе. Сделайте два шага по часу и откройте новый пакет. Затем переключитесь на «Без связи».</p><p>Выберите агента на карте или в списке. Пунктир показывает пакеты в пути, жёлтый — связь выбранного агента. Сплошные линии обозначают пути и инфраструктуру.</p><p>В режиме со связью можно создать одну альтернативную ветку после выбранного часа. Новая ветка заменяет предыдущую. Пакеты в пути доходят, забытое значение может прийти снова. Снимок сохраняет одну точку воспроизведения в браузере. JSON содержит историю до текущего часа.</p><p>Обучается план рассылки, роли и физические правила заданы. Метель длится по сценарию, связь занимает 1–2 часа. Пополнение транспорта и обратный путь упрощены. У всех агентов общий словарь. Факты мира видны наблюдателю.</p>')}
+function snapshot(){return {version:'W07.1',cross,socialConfig,trustConfig,economy,viewControl,config,threshold,fixed,time,id,tab,mode,branch}}
+try{$('restore').disabled=!localStorage.getItem('ual.w01')}catch{}
+$('save').onclick=()=>{pause();try{localStorage.setItem('ual.w01',JSON.stringify(snapshot()));$('restore').disabled=false;$('status').textContent='Снимок сохранён'}catch{$('status').textContent='Хранилище недоступно'}}
+$('restore').onclick=()=>{
+const x=JSON.parse(localStorage.getItem('ual.w01'))
+if(!['W01.1','W02.1','W03.1','W04.1','W05.1','W06.1','W07.1'].includes(x?.version))return
+cross=x.cross??true
+socialConfig=x.socialConfig??{rumor:true,dedup:true}
+trustConfig=x.trustConfig??{seed:1,check:.25,common:0}
+economy=x.economy??{capacity:2,rent:.5,price:1,seed:1};runs=new WeakMap()
+viewControl=!!x.viewControl
+if(x.config){config=x.config;runs=new WeakMap()}
+if(x.threshold&&(threshold!==x.threshold||fixed!==(x.fixed??null))){threshold=x.threshold;fixed=x.fixed??null;build('adaptive')}
+if(x.branch)fork(x.branch.t,x.branch.forget,x.branch.threshold||false,x.branch.fixed??null)
+else{branch=null;workers.branch?.terminate();delete worlds.branch;$('scenario').options[2].disabled=true}
+id=x.id;tab=x.tab;mode=x.mode;seek(x.time)
+}
+$('download').onclick=()=>{
+pause()
+const a=document.createElement('a')
+a.download='UAL-World-'+mode+'-'+time+'.json'
+a.href=URL.createObjectURL(new Blob([JSON.stringify({...snapshot(),names,keys,audits:current().policy?Array.from({length:Math.floor(time/6)},(_,i)=>analysisAt(worlds[mode],6*(i+1))):[],history:worlds[mode].slice(1,time+1)},(k,v)=>v instanceof Uint8Array?Array.from(v):v)],{type:'application/json'}))
+a.click();setTimeout(()=>URL.revokeObjectURL(a.href),20000)
+}
+build('adaptive');build('online');build('offline',0);render()
+})();
