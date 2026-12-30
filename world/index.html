@@ -1,9 +1,15 @@
 <!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>UAL World · Перевал</title><link rel="stylesheet" href="style.css?v=3">
-<header><a href="../">‹ Studio</a><b>UAL <span>World</span></b><small>W04</small><button id="guide">Как наблюдать</button></header>
+<header><a href="../">‹ Studio</a><b>UAL <span>World</span></b><small>W05</small><button id="guide">Как наблюдать</button></header>
 <main>
 <div class="title"><div><small>ГОРНОЕ ПОСЕЛЕНИЕ　/　30 СУТОК</small><h1>Перевал</h1></div><select id="scenario" aria-label="Канал связи"><option value="online">W01 · По расписанию</option><option value="offline">Без связи</option><option value="branch" disabled>Моя ветка</option><option value="adaptive" selected>W02 · Адаптация</option></select><select id="threshold" aria-label="Порог запроса"><option value="2">Порог 2 · часто</option><option value="4" selected>Порог 4 · средний</option><option value="6">Порог 6 · редко</option></select><select id="fixed" aria-label="План рассылки"><option value="-1">Автовыбор</option><option value="0">По запросу</option><option value="1">Только вода</option><option value="2">Только еда</option><option value="3">Оба запаса</option></select><button id="save">Снимок</button><button id="restore" disabled>Открыть</button><button id="download">↓ JSON</button></div>
 <section class="time"><div class="line"><b id="clock">Подготовка…</b><button id="prev" aria-label="Назад на час">−1 ч</button><button id="go">▶ Старт</button><button id="next">+1 ч</button><select id="speed" aria-label="Скорость"><option value="1000">1 ч/с</option><option value="250" selected>4 ч/с</option><option value="50">20 ч/с</option></select><button id="training">К обучению</button><button id="end">30 суток</button><button id="incident">К аварии</button><select id="stop" aria-label="Остановиться при"><option value="">Без остановок</option><option value="expire">Стоп при забывании</option><option value="plan">Стоп при выборе</option><option value="fault">Стоп при аварии</option><option value="short">Стоп при нехватке</option></select></div>
 <input id="time" type="range" min="1" max="720" value="34" aria-label="Час симуляции"><div class="ends"><span>День 1</span><span id="status" role="status"></span><span>День 30</span></div></section>
+<section class="audit" id="trustPanel">
+<div class="line"><b>W05 · Доверие к источникам</b>
+<select id="check" aria-label="Доля сверок"><option value="0">Без сверок</option><option value="0.25" selected>Сверка 25%</option><option value="1">Сверка 100%</option></select>
+<select id="common" aria-label="Общая ошибка"><option value="0">Независимые ошибки</option><option value="0.15">Общий сбой 15%</option></select>
+<button id="swap">Смена источников</button><button id="examples">Разобрать ошибки</button></div>
+<div id="trustResult"></div></section>
 <section class="audit" id="network">
 <div class="line"><b>W04 · Общая память</b>
 <select id="capacity" aria-label="Мест для показаний"><option value="1">1 место</option><option value="2" selected>2 места</option><option value="6">6 мест</option></select>
@@ -26,10 +32,10 @@
 </div>
 <section class="inspector">
 <div class="who"><small id="agentId">АГЕНТ</small><select id="agent" aria-label="Выбор агента"></select></div>
-<div class="tabs"><button id="share" data-tab="share">Обмен</button><button id="study" data-tab="study">Опыт</button><button data-tab="mem">Память</button><button data-tab="mail">Пакеты</button><button data-tab="why">Решения</button></div>
+<div class="tabs"><button id="trust" data-tab="trust">Доверие</button><button id="share" data-tab="share">Обмен</button><button id="study" data-tab="study">Опыт</button><button data-tab="mem">Память</button><button data-tab="mail">Пакеты</button><button data-tab="why">Решения</button></div>
 <div id="policy"></div><div id="inspect"></div></section></div>
 <section class="history"><div class="line"><b>Журнал поселения</b><select id="filter" aria-label="Тип события"><option value="">Все события</option><option value="expire">Забывание</option><option value="plan">Выбор рассылки</option><option value="fault">Аварии</option><option value="repair">Ремонты</option><option value="short">Нехватка</option><option value="info">Рейсы и выезды</option></select></div><div id="events"></div></section>
-<footer>W04 · Детерминированная модель · 1 шаг = 1 час · локальные данные</footer>
+<footer>W05 · Детерминированная модель · 1 шаг = 1 час · локальные данные</footer>
 </main>
 <dialog id="modal"><button id="close">Закрыть</button><div id="body"></div></dialog>
-<script src="../kernel.js"></script><script src="../wire68.js"></script><script src="adaptive.js?v=3"></script><script src="model.js?v=3"></script><script src="map.js"></script><script src="individual.js?v=3"></script><script src="exchange.js?v=4"></script><script src="ui.js?v=4"></script></html>
+<script src="../kernel.js"></script><script src="../wire68.js"></script><script src="adaptive.js?v=3"></script><script src="model.js?v=3"></script><script src="map.js"></script><script src="individual.js?v=3"></script><script src="exchange.js?v=4"></script><script src="trust.js?v=5"></script><script src="ui.js?v=5"></script></html>
