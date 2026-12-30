@@ -1,6 +1,6 @@
 'use strict'
 const $=id=>document.getElementById(id),end=720,worlds={},workers={},when=t=>'День '+(1+Math.floor((t-1)/24))+' · '+String((t-1)%24).padStart(2,'0')+':00'
-let fixed=null,threshold=4,time=49,id=6,tab='study',mode='adaptive',branch=null,timer=null,net=true
+let fixed=null,threshold=4,time=49,id=6,tab='share',mode='adaptive',branch=null,timer=null,net=true
 const current=()=>worlds[mode]?.[time],show=(s)=>{$('body').innerHTML=s;if(!$('modal').open)$('modal').showModal()}
 function build(run,cut=Infinity,forget=null){
  workers[run]?.terminate()
@@ -69,6 +69,38 @@ function policyView(s){
  }
  return out
 }
+let economy={capacity:2,rent:.5,price:1,seed:1}
+for(const k of ['capacity','rent','price'])$(k).onchange=e=>{
+ pause();economy[k]=+e.target.value;runs=new WeakMap();tab='share';render()
+}
+function network(s){
+ $('network').hidden=$('share').hidden=!s?.policy
+ if(!s?.policy){if(s&&tab==='share')tab='mem';return}
+ for(const k of ['capacity','rent','price'])$(k).value=economy[k]
+ const {shared,solo}=analysisAt(worlds[mode],time)
+ $('peers').disabled=!shared
+ $('bill').innerHTML=shared?'<b>Затраты · '+shared.total.cost.toFixed(1)+' с обменом　/　'+solo.total.cost.toFixed(1)+' без обмена</b><br>Своя память · '+shared.total.local+'　Соседи · '+shared.total.remote+'　Архив · '+shared.total.archive+'<br><small>'+shared.total.ops+' операций　·　'+shared.total.slots+' записей за все окна　·　'+shared.total.bytes+' Б　·　меньше затрат лучше</small>':'Первое задание в конце шестого часа.'
+}
+const sourceOf=a=>a.spent.local?'Своя память':a.spent.remote?'Ответ · '+names[a.peer]:a.target==null?'Нет задания':'Архив'
+$('peers').onclick=()=>{
+ pause()
+ const {shared}=analysisAt(worlds[mode],time)
+ show('<h2>Кто у кого спрашивает</h2><p>'+when(shared.round*6)+' · выберите агента для просмотра памяти и пакетов.</p>'+shared.agents.map((a,i)=>'<button class="msg" data-peer="'+i+'">'+names[i]+' · '+sourceOf(a)+'<small>В памяти '+a.cache.map(x=>'№'+x.id).join(', ')+'　·　ответов '+a.served.filter(x=>x.hit).length+'</small></button>').join(''))
+}
+function sharing(){
+ const {shared}=analysisAt(worlds[mode],time)
+ const a=shared?.agents[id]
+ if(!a?.target)return '<p>Ждём первое задание с данными.</p>'
+ const p=packetById(a.target),b=a.spent
+ const hex=bytes=>Array.from(bytes,x=>x.toString(16).padStart(2,'0')).join(' ')
+ return '<div class="learn"><small>Окно '+shared.round+' · '+when(shared.round*6)+'</small><b>'+sourceOf(a)+'</b>'+keys[p.k]+' · '+fmt(p.k,a.value)+'<br>'+openButton(p)+'<p>'+b.ops+' оп. + '+b.slots+' × '+economy.rent+' за хранение + '+b.bytes+' Б × '+economy.price+'/1000 = '+b.cost.toFixed(3)+'</p></div>'+
+ '<p>Память · '+a.cache.length+' / '+economy.capacity+'</p>'+a.cache.map(x=>'<div class="entry">'+keys[packetById(x.id).k]+' · '+fmt(packetById(x.id).k,x.value)+'<br><small>Оценка '+x.score.toFixed(2)+'</small> '+openButton(packetById(x.id))+'</div>').join('')+
+ (a.evicted.length?'<p>Забыто или отклонено<br>'+a.evicted.map(n=>openButton(packetById(n))).join(' ')+'</p>':'')+
+ '<p>Обмен за это окно</p>'+(a.sent.length?(a.explore?'Пробный запрос': 'Запрос по оценке затрат')+' → '+names[a.peer]+(b.remote?'':' · нет записи'):b.local?'Запись уже есть':'Связь слишком дорога')+
+ a.sent.map(({q,bytes})=>'<details><summary>'+(q.kind===2?'Запрос':'Ответ')+' · '+bytes.length+' Б</summary>'+names[q.from]+' → '+names[q.to]+'<code>'+JSON.stringify(q)+'</code><code>'+hex(bytes)+'</code></details>').join('')+
+ a.served.map(r=>'<button class="msg" data-peer="'+r.from+'">От '+names[r.from]+' · №'+r.id+' · '+(r.hit?'ответил':'нет записи')+'</button>').join('')+
+ '<small>Обмен идёт до обновления памяти. Выбор соседа учитывает предыдущие ответы.</small>'
+}
 let viewControl=false,config={slots:12,quota:2,shift:true,seed:1},runs=new WeakMap()
 function analysisAt(rows,t){
  let log=runs.get(rows)
@@ -76,7 +108,7 @@ function analysisAt(rows,t){
  while(log.length<=Math.floor(t/6)){
   const h=log.length*6,batch=rows.slice(h-5,h+1).flatMap(s=>s.incoming)
   const prev=log.at(-1)
-  log.push({study:audit(prev.study,batch,config),control:audit(prev.control,batch,config,true)})
+  log.push({shared:exchange(prev.shared,batch,{...economy,link:true}),solo:exchange(prev.solo,batch,{...economy,link:false}),study:audit(prev.study,batch,config),control:audit(prev.control,batch,config,true)})
  }
  return log[Math.floor(t/6)]
 }
@@ -105,6 +137,7 @@ function experience(){
  return '<div class="learn"><button id="toggleControl">'+(viewControl?'Контроль → к обучению':'Обучение → к контролю')+'</button><small>Окно '+h.round+' · '+when(h.round*6)+'</small><b>'+streams[h.arm]+' · +'+h.reward+' балл.</b>'+a.reason+' · проверено '+h.ids.length+' из '+config.quota+' возможных<p>Средняя награда перед выбором</p>'+streams.map((n,k)=>n+' '+(a.avg[k]?.toFixed(2)??'—')).join('　')+'<small>Сравнение · '+streams[(viewControl?study:control).agents[id].arm]+'</small></div><p>Память обучения · '+a.history.length+' / '+config.slots+'</p>'+a.history.slice().reverse().map(r=>'<div class="entry"><small>'+when(r.round*6)+'</small><br>'+streams[r.arm]+' · +'+r.reward+'<br>'+r.ids.map(n=>openButton(packetById(n))).join(' ')+'</div>').join('')
 }
 function inspect(s){
+ if(tab==='share'){$('policy').innerHTML='';$('inspect').innerHTML=sharing();return}
  if(tab==='study'){$('policy').innerHTML='';$('inspect').innerHTML=experience();return}
  $('policy').innerHTML=policyView(s)
  const [action,used]=s.why[id]
@@ -142,6 +175,7 @@ function render(){
  document.querySelector('.layout').hidden=$('events').parentNode.hidden=!s
  $('download').disabled=!s
  lab(s)
+ network(s)
  if(!s)return
  $('agentId').textContent='АГЕНТ '+String(id).padStart(2,'0')
  $('weather').innerHTML=(s.storm?'❄ Метель':'◉ Ясно')+' · '+s.queue.length+' в пути'
@@ -173,12 +207,13 @@ function fork(t,forget,source=mode==='adaptive'?threshold:false,plan=fixed){
  build(mode,forget?Infinity:t,forget)
  seek(t+1)
 }
-function select(i){pause();id=i;if(tab!=='study')tab='mem';render();if(innerWidth<=760)document.querySelector('.inspector').scrollIntoView({block:'start'})}
+function select(i){pause();id=i;if(tab!=='study'&&tab!=='share')tab='mem';render();if(innerWidth<=760)document.querySelector('.inspector').scrollIntoView({block:'start'})}
 document.addEventListener('click',e=>{
  const b=e.target.closest('button,[data-agent]')
  if(!b)return
  const d=b.dataset
  if(b.id==='toggleControl'){pause();viewControl=!viewControl;render()}
+ if(d.peer!=null){pause();$('modal').close();id=+d.peer;tab='share';render();document.querySelector('.inspector').scrollIntoView({block:'nearest'})}
  if(d.person!=null){viewControl=!!+d.control;$('modal').close();id=+d.person;tab='study';render();document.querySelector('.inspector').scrollIntoView({block:'nearest'})}
  if(d.agent!=null)select(+d.agent)
  if(d.tab){tab=d.tab;render()}
@@ -215,13 +250,14 @@ $('scenario').onchange=e=>{mode=e.target.value;seek(time)}
 $('cut').onclick=()=>fork(time,null)
 $('net').onclick=()=>{net=!net;$('net').setAttribute('aria-pressed',String(net));render()}
 $('close').onclick=()=>$('modal').close()
-$('guide').onclick=()=>{pause();show('<h2>W03 · Индивидуальное обучение</h2><p>Поверх W02 двенадцать агентов раз в 6 часов независимо выбирают одну тему проверки копий доставленных пакетов. Службы включают погоду и энергетику. Для каждой темы очередь делится по кругу в случайном порядке. Остаток пропускается. Одна проверка означает декодирование и сверку полей. Результаты не влияют на снабжение и трафик.</p><p>Агент помнит последние 6, 12 или 24 результата. Он пробует незнакомые темы, затем выбирает лучшую среднюю награду. С вероятностью 1/8 выбирает наугад. В контроле выбор всегда случайный. Лимиты касаются только проверки и её истории. Цена проверки равна 1, в режиме смены приоритета вода стоит 3 первые 15 дней, затем еда стоит 3. Агент узнаёт награду после работы.</p><p>Откройте «Все агенты» и выберите строку. В разделе «Опыт» можно открыть проверенный пакет. Время указывает конец окна. «День 16» показывает первую проверку после смены цены.</p><h2>Перевал · W02</h2><p>Выбор плана и порога пересчитывает W02 с начала суток 1. «К обучению» включает автовыбор и показывает первый выбор после четырёх проб по 12 часов. В посёлке сравниваются счета за связь и дефицит. За 100 байт обмена с посёлком начисляется 1 балл, за недостающий литр — 60, за порцию — 180. При низком запасе отправляется экстренное сообщение вне плана. После первых проб с вероятностью 1/8 выбирается случайный план.</p><p>Выберите водовоз и «Решения». Чем старше запись и быстрее менялись показания, тем выше оценка пользы проверки. Запрос отправляется выше порога, если нет незакрытого запроса и агент доступен. Порог меняет весь прогон W02. Отчёты об аварии отправляются независимо от порога. Старая запись исчезает через 6–36 часов, опыт сохраняется.</p><p>«30 суток» показывает итог. Ветка наследует порог на момент создания. В W01 связь идёт по расписанию.</p><p>Нажмите «К аварии». У механика ещё есть старый отчёт об исправном насосе. Сделайте два шага по часу и откройте новый пакет. Затем переключитесь на «Без связи».</p><p>Выберите агента на карте или в списке. Пунктир показывает пакеты в пути, жёлтый — связь выбранного агента. Сплошные линии обозначают пути и инфраструктуру.</p><p>В режиме со связью можно создать одну альтернативную ветку после выбранного часа. Новая ветка заменяет предыдущую. Пакеты в пути доходят, забытое значение может прийти снова. Снимок сохраняет одну точку воспроизведения в браузере. JSON содержит историю до текущего часа.</p><p>Обучается план рассылки, роли и физические правила заданы. Метель длится по сценарию, связь занимает 1–2 часа. Пополнение транспорта и обратный путь упрощены. У всех агентов общий словарь. Факты мира видны наблюдателю.</p>')}
-function snapshot(){return {version:'W03.1',viewControl,config,threshold,fixed,time,id,tab,mode,branch}}
+$('guide').onclick=()=>{pause();show('<h2>W04 · Общая память</h2><p>Каждые пять дней берём шесть последних доставленных показаний W02. Каждые шесть часов все независимо ищут по одному случайному показанию из этого набора. Это отдельная архивная задача. Обмен W04 проходит внутри окна по собственному каналу и не влияет на снабжение. Отключение связи на карте касается W02.</p><p>Выберите «Кто у кого спрашивает» или «Обмен». Если своей записи нет, агент оценивает цену запроса. Из двух соседей по кольцу он предпочитает того, кто помог раньше. При отсутствии ответа он восстанавливает показание из архива. Номер исходного пакета передаётся в поле v запроса и reply ответа. Разверните строку запроса для просмотра байтов.</p><p>Поиск стоит 1, запрос и ответ ещё по 1, чтение архива 10. Хранение оплачивается за запись в конце каждого окна. Связь оплачивается за 1000 байт. Контроль без обмена получает те же задания.</p><p>Оценка записи за окно уменьшается на 20%. За собственное обращение прибавляется 1, за получение от соседа 0,15, за каждый ответ соседу 1. Остаются лучшие записи с оценкой не ниже половины цены хранения. В начале пятидневки память очищается.</p><h2>W03 · Индивидуальное обучение</h2><p>Поверх W02 двенадцать агентов раз в 6 часов независимо выбирают одну тему проверки копий доставленных пакетов. Службы включают погоду и энергетику. Для каждой темы очередь делится по кругу в случайном порядке. Остаток пропускается. Одна проверка означает декодирование и сверку полей. Результаты не влияют на снабжение и трафик.</p><p>Агент помнит последние 6, 12 или 24 результата. Он пробует незнакомые темы, затем выбирает лучшую среднюю награду. С вероятностью 1/8 выбирает наугад. В контроле выбор всегда случайный. Лимиты касаются только проверки и её истории. Цена проверки равна 1, в режиме смены приоритета вода стоит 3 первые 15 дней, затем еда стоит 3. Агент узнаёт награду после работы.</p><p>Откройте «Все агенты» и выберите строку. В разделе «Опыт» можно открыть проверенный пакет. Время указывает конец окна. «День 16» показывает первую проверку после смены цены.</p><h2>Перевал · W02</h2><p>Выбор плана и порога пересчитывает W02 с начала суток 1. «К обучению» включает автовыбор и показывает первый выбор после четырёх проб по 12 часов. В посёлке сравниваются счета за связь и дефицит. За 100 байт обмена с посёлком начисляется 1 балл, за недостающий литр — 60, за порцию — 180. При низком запасе отправляется экстренное сообщение вне плана. После первых проб с вероятностью 1/8 выбирается случайный план.</p><p>Выберите водовоз и «Решения». Чем старше запись и быстрее менялись показания, тем выше оценка пользы проверки. Запрос отправляется выше порога, если нет незакрытого запроса и агент доступен. Порог меняет весь прогон W02. Отчёты об аварии отправляются независимо от порога. Старая запись исчезает через 6–36 часов, опыт сохраняется.</p><p>«30 суток» показывает итог. Ветка наследует порог на момент создания. В W01 связь идёт по расписанию.</p><p>Нажмите «К аварии». У механика ещё есть старый отчёт об исправном насосе. Сделайте два шага по часу и откройте новый пакет. Затем переключитесь на «Без связи».</p><p>Выберите агента на карте или в списке. Пунктир показывает пакеты в пути, жёлтый — связь выбранного агента. Сплошные линии обозначают пути и инфраструктуру.</p><p>В режиме со связью можно создать одну альтернативную ветку после выбранного часа. Новая ветка заменяет предыдущую. Пакеты в пути доходят, забытое значение может прийти снова. Снимок сохраняет одну точку воспроизведения в браузере. JSON содержит историю до текущего часа.</p><p>Обучается план рассылки, роли и физические правила заданы. Метель длится по сценарию, связь занимает 1–2 часа. Пополнение транспорта и обратный путь упрощены. У всех агентов общий словарь. Факты мира видны наблюдателю.</p>')}
+function snapshot(){return {version:'W04.1',economy,viewControl,config,threshold,fixed,time,id,tab,mode,branch}}
 try{$('restore').disabled=!localStorage.getItem('ual.w01')}catch{}
 $('save').onclick=()=>{pause();try{localStorage.setItem('ual.w01',JSON.stringify(snapshot()));$('restore').disabled=false;$('status').textContent='Снимок сохранён'}catch{$('status').textContent='Хранилище недоступно'}}
 $('restore').onclick=()=>{
  const x=JSON.parse(localStorage.getItem('ual.w01'))
- if(!['W01.1','W02.1','W03.1'].includes(x?.version))return
+ if(!['W01.1','W02.1','W03.1','W04.1'].includes(x?.version))return
+ economy=x.economy??{capacity:2,rent:.5,price:1,seed:1};runs=new WeakMap()
  viewControl=!!x.viewControl
  if(x.config){config=x.config;runs=new WeakMap()}
  if(x.threshold&&(threshold!==x.threshold||fixed!==(x.fixed??null))){threshold=x.threshold;fixed=x.fixed??null;build('adaptive')}
