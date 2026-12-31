@@ -1,16 +1,23 @@
 <!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>UAL World · Перевал</title><link rel="stylesheet" href="style.css?v=3">
-<header><a href="../">‹ Studio</a><b>UAL <span>World</span></b><small>W14</small><button id="guide">Как наблюдать</button></header>
+<header><a href="../">‹ Studio</a><b>UAL <span>World</span></b><small>W15</small><button id="guide">Как наблюдать</button></header>
 <main>
 <div class="title"><div><small>ГОРНОЕ ПОСЕЛЕНИЕ　/　30 СУТОК</small><h1>Перевал</h1></div><select id="scenario" aria-label="Канал связи"><option value="online">W01 · По расписанию</option><option value="offline">Без связи</option><option value="branch" disabled>Моя ветка</option><option value="adaptive" selected>W02 · Адаптация</option></select><select id="threshold" aria-label="Порог запроса"><option value="2">Порог 2 · часто</option><option value="4" selected>Порог 4 · средний</option><option value="6">Порог 6 · редко</option></select><select id="fixed" aria-label="План рассылки"><option value="-1">Автовыбор</option><option value="0">По запросу</option><option value="1">Только вода</option><option value="2">Только еда</option><option value="3">Оба запаса</option></select><button id="save">Снимок</button><button id="restore" disabled>Открыть</button><button id="download">↓ JSON</button></div>
 <section class="time"><div class="line"><b id="clock">Подготовка…</b><button id="prev" aria-label="Назад на час">−1 ч</button><button id="go">▶ Старт</button><button id="next">+1 ч</button><select id="speed" aria-label="Скорость"><option value="1000">1 ч/с</option><option value="250" selected>4 ч/с</option><option value="50">20 ч/с</option></select><button id="training">К обучению</button><button id="end">30 суток</button><button id="incident">К аварии</button><select id="stop" aria-label="Остановиться при"><option value="">Без остановок</option><option value="expire">Стоп при забывании</option><option value="plan">Стоп при выборе</option><option value="fault">Стоп при аварии</option><option value="short">Стоп при нехватке</option></select></div>
 <input id="time" type="range" min="1" max="720" value="34" aria-label="Час симуляции"><div class="ends"><span>День 1</span><span id="status" role="status"></span><span>День 30</span></div></section>
+<section class="audit" id="revisionPanel">
+<div class="line"><b>W15 · Адаптивное сомнение</b>
+<select id="cues15" aria-label="Сигналы сети в W13–W15"><option value="false">При возврате сигналы Б</option><option value="normal">Обычные сигналы</option><option value="random">Случайные сигналы</option></select>
+<select id="mode15" aria-label="Правило W15"><option value="auto">Гибкий порог и перезапуск</option><option value="bank">Гибкий порог без перезапуска</option><option value="fixed">Порог ×4 и перезапуск</option><option value="blind">Без сверок W15</option></select>
+<button id="start15">Начало возврата</button><button id="cases15">История выбора</button></div>
+<div id="result15"></div></section>
+<details id="pastLabs"><summary>W08–W14 · память, доверие и предыдущие опыты</summary>
 <section class="audit" id="doubtPanel">
 <div class="line"><b>W14 · Сомнение в выборе модели</b>
 <select id="cues14" aria-label="Сигналы сети в W13 и W14"><option value="false">При возврате сигналы Б</option><option value="normal">Обычные сигналы</option><option value="random">Случайные сигналы</option></select>
 <select id="factor14" aria-label="Порог смены модели"><option value="1">Порог ×1</option><option value="4" selected>Порог ×4</option><option value="16">Порог ×16</option><option value="0">Без сверок W14</option></select>
 <button id="start14">Начало возврата</button><button id="cases14">Разобрать замены</button></div>
 <div id="result14"></div></section>
-<details id="pastLabs"><summary>W08–W13 · память, доверие и предыдущие опыты</summary>
+
 <section class="audit" id="recallPanel">
 <div class="line"><b>W13 · Память о контексте</b>
 <select id="cues13" aria-label="Сигналы среды"><option value="normal">Сигналы по режиму</option><option value="false">При возврате сигналы Б</option><option value="random">Случайные сигналы</option></select>
@@ -53,7 +60,7 @@
 </details><details id="previous"><summary>W03–W07 · настройки и результаты предыдущих опытов</summary>
 <section class="audit" id="witnessPanel">
 <div class="line"><b>W07 · Доверие к авторам</b>
-<select id="sample" aria-label="Прогон W04–W14"><option value="1">Прогон 1</option><option value="2">Прогон 2</option><option value="3">Прогон 3</option></select>
+<select id="sample" aria-label="Прогон W04–W15"><option value="1">Прогон 1</option><option value="2">Прогон 2</option><option value="3">Прогон 3</option></select>
 <select id="cross" aria-label="Как проверять авторов"><option value="1">Личный опыт и два свидетеля</option><option value="0">Только личный опыт</option></select>
 <button id="peak">Во время слуха · 30</button><button id="beforeExpiry">До удаления · 36</button>
 <button id="showWitness">Разобрать отзывы</button></div>
@@ -93,10 +100,10 @@
 </div>
 <section class="inspector">
 <div class="who"><small id="agentId">АГЕНТ</small><select id="agent" aria-label="Выбор агента"></select></div>
-<div class="tabs"><button id="doubt" data-tab="doubt">Сомнение</button><button id="recall" data-tab="recall">Контекст</button><button id="transfer" data-tab="transfer">Перенос</button><button id="initiative" data-tab="initiative">Инициатива</button><button id="curiosity" data-tab="curiosity">Прогноз</button><button id="decision" data-tab="decision">Проверка</button><button id="origin" data-tab="origin">Истоки</button><button id="witness" data-tab="witness">Авторы</button><button id="social" data-tab="social">Отзывы</button><button id="trust" data-tab="trust">Доверие</button><button id="share" data-tab="share">Обмен</button><button id="study" data-tab="study">Опыт</button><button data-tab="mem">Память</button><button data-tab="mail">Пакеты</button><button data-tab="why">Решения</button></div>
+<div class="tabs"><button id="revision" data-tab="revision">Стратегия</button><button id="doubt" data-tab="doubt">Сомнение</button><button id="recall" data-tab="recall">Контекст</button><button id="transfer" data-tab="transfer">Перенос</button><button id="initiative" data-tab="initiative">Инициатива</button><button id="curiosity" data-tab="curiosity">Прогноз</button><button id="decision" data-tab="decision">Проверка</button><button id="origin" data-tab="origin">Истоки</button><button id="witness" data-tab="witness">Авторы</button><button id="social" data-tab="social">Отзывы</button><button id="trust" data-tab="trust">Доверие</button><button id="share" data-tab="share">Обмен</button><button id="study" data-tab="study">Опыт</button><button data-tab="mem">Память</button><button data-tab="mail">Пакеты</button><button data-tab="why">Решения</button></div>
 <div id="policy"></div><div id="inspect"></div></section></div>
 <section class="history"><div class="line"><b>Журнал поселения</b><select id="filter" aria-label="Тип события"><option value="">Все события</option><option value="expire">Забывание</option><option value="plan">Выбор рассылки</option><option value="fault">Аварии</option><option value="repair">Ремонты</option><option value="short">Нехватка</option><option value="info">Рейсы и выезды</option></select></div><div id="events"></div></section>
-<footer>W14 · Детерминированная модель · 1 шаг = 1 час · локальные данные</footer>
+<footer>W15 · Детерминированная модель · 1 шаг = 1 час · локальные данные</footer>
 </main>
 <dialog id="modal"><button id="close">Закрыть</button><div id="body"></div></dialog>
-<script src="../kernel.js"></script><script src="../wire68.js"></script><script src="adaptive.js?v=3"></script><script src="model.js?v=3"></script><script src="map.js"></script><script src="individual.js?v=3"></script><script src="exchange.js?v=4"></script><script src="world-14.bundle.js"></script></html>
+<script src="../kernel.js"></script><script src="../wire68.js"></script><script src="adaptive.js?v=3"></script><script src="model.js?v=3"></script><script src="map.js"></script><script src="individual.js?v=3"></script><script src="exchange.js?v=4"></script><script src="world-15.bundle.js"></script></html>
